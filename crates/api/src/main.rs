@@ -485,6 +485,7 @@ async fn accounts(State(state): State<Arc<AppState>>) -> Json<Value> {
 
 #[derive(Deserialize)]
 struct LogQuery {
+    channel: Option<String>,
     service: Option<String>,
     q: Option<String>,
     lines: Option<usize>,
@@ -496,15 +497,22 @@ async fn logs(State(state): State<Arc<AppState>>, Query(q): Query<LogQuery>) -> 
         "geth" => "geth.log",
         "deploy" => "deploy.log",
         "api" => "api.log",
-        "faucet" => "faucet.log",
-        "blockscout" => "blockscout.log",
+        "faucet" => "activity.jsonl",
+        "blockscout" => match q.channel.as_deref() {
+            Some("api_v2") => "blockscout/prod/api_v2.log",
+            Some("error") => "blockscout/prod/error.log",
+            Some("explorer") => "blockscout/prod/explorer.log",
+            _ => "blockscout/prod/indexer.log",
+        },
         _ => "geth.log",
     };
-    let path = state.cfg.log_dir.join(file);
+    let faucet = service == "faucet";
+    let directory = if faucet { &state.cfg.data_dir } else { &state.cfg.log_dir };
+    let path = directory.join(file);
     let lines = q.lines.unwrap_or(200).clamp(20, 1000);
     let log_path = path.clone();
     let output = tokio::task::spawn_blocking(move || {
-        tail_log(&log_path, lines, q.q.as_deref().unwrap_or_default())
+        tail_log(&log_path, lines, q.q.as_deref().unwrap_or_default(), faucet)
     }).await.ok().and_then(Result::ok).unwrap_or_default();
     Json(json!({
         "service": service,
@@ -514,7 +522,7 @@ async fn logs(State(state): State<Arc<AppState>>, Query(q): Query<LogQuery>) -> 
     }))
 }
 
-fn tail_log(path: &std::path::Path, limit: usize, query: &str) -> std::io::Result<String> {
+fn tail_log(path: &std::path::Path, limit: usize, query: &str, faucet: bool) -> std::io::Result<String> {
     use std::io::{Read, Seek, SeekFrom};
     let mut file = std::fs::File::open(path)?;
     let mut pos = file.metadata()?.len();
@@ -526,8 +534,15 @@ fn tail_log(path: &std::path::Path, limit: usize, query: &str) -> std::io::Resul
         bytes.reverse();
         let line = String::from_utf8_lossy(bytes);
         let line = line.trim_end_matches('\r');
-        if needle.is_empty() || line.to_ascii_lowercase().contains(&needle) {
-            matches.push(line.to_owned());
+        let formatted;
+        let display = if faucet {
+            formatted = faucet_log_line(line);
+            formatted.as_deref()
+        } else {
+            Some(line)
+        };
+        if let Some(text) = display.filter(|s| needle.is_empty() || s.to_ascii_lowercase().contains(&needle)) {
+            matches.push(text.to_owned());
         }
         bytes.clear();
         matches.len() == limit
@@ -550,6 +565,16 @@ fn tail_log(path: &std::path::Path, limit: usize, query: &str) -> std::io::Resul
     }
     matches.reverse();
     Ok(matches.join("\n"))
+}
+
+fn faucet_log_line(line: &str) -> Option<String> {
+    let item: Activity = serde_json::from_str(line).ok()?;
+    if item.kind != "faucet" { return None; }
+    let level = match item.status.as_str() {
+        "failed" | "error" => "ERROR",
+        _ => "INFO",
+    };
+    Some(format!("{} {} {}: {} tx={}", item.at, level, item.status, item.detail, item.hash))
 }
 
 async fn lab_balance(state: &AppState) -> Result<U256, ApiError> {

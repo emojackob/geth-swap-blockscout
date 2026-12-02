@@ -196,4 +196,4 @@ Inside Compose, services reach the node, Postgres, and Redis through `host.docke
 | Blockscout 的 `/app/logs/prod`（含 indexer 子目录） | 8 MiB | 每个日志通道当前文件 + 2 个归档 |
 | 水龙头和部署活动的 `/data/activity.jsonl` | 1 MiB | 当前文件 + 2 个归档 |
 
-达到阈值后会自动轮转并淘汰最旧归档。升级时 Geth 会先从旧超大日志末尾保留最多 16 MiB 的完整行。管理台日志页查看当前文件。Blockscout 内部日志存放在项目卷 `blockscout-logs`，用 `docker compose logs` 可以查看容器输出。这些阈值只作用于日志文件。
+达到阈值后会自动轮转并淘汰最旧归档。升级时 Geth 会先从旧超大日志末尾保留最多 16 MiB 的完整行。管理台日志页查看当前文件。Blockscout 内部日志存放在项目卷 `blockscout-logs`，管理台以只读方式挂载该卷。日志页的 Blockscout 标签默认显示索引器日志，也可切换到 API v2、Explorer 或错误日志。用 `docker compose logs blockscout` 可以查看容器输出。这些阈值只作用于日志文件。

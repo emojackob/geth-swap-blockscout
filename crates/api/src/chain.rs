@@ -74,11 +74,14 @@ impl Chain {
 
     async fn sender(&self) -> Result<impl Provider + Clone, ApiError> {
         let wallet = EthereumWallet::from(self.signer.clone());
-        ProviderBuilder::new()
+        let provider = ProviderBuilder::new()
             .wallet(wallet)
             .connect(&self.rpc_url)
             .await
-            .map_err(|e| ApiError::Upstream(e.to_string()))
+            .map_err(|e| ApiError::Upstream(e.to_string()))?;
+        // Docker's bsc hostname gets Alloy's remote polling default. The lab mines every ~450 ms.
+        provider.client().set_poll_interval(std::time::Duration::from_millis(250));
+        Ok(provider)
     }
 
     pub async fn status(&self) -> Result<ChainStatus, ApiError> {
@@ -130,7 +133,7 @@ impl Chain {
     }
 
     pub async fn send_native(&self, to: Address, amount: U256) -> Result<String, ApiError> {
-        let _guard = self.send_lock.lock().await;
+        let guard = self.send_lock.lock().await;
         let p = self.sender().await?;
         let tx = TransactionRequest::default()
             .from(self.faucet)
@@ -143,6 +146,7 @@ impl Chain {
             .send_transaction(tx)
             .await
             .map_err(|e| ApiError::Upstream(format!("The node rejected the transfer. {e}")))?;
+        drop(guard); // The node has accepted this nonce. Other sends can now be submitted.
         let receipt = pending
             .get_receipt()
             .await
@@ -156,7 +160,7 @@ impl Chain {
     }
 
     pub async fn mint_lab(&self, token: Address, to: Address, amount: U256) -> Result<String, ApiError> {
-        let _guard = self.send_lock.lock().await;
+        let guard = self.send_lock.lock().await;
         let p = self.sender().await?;
         let pending = ILab::new(token, p)
             .mint(to, amount)
@@ -165,6 +169,7 @@ impl Chain {
             .send()
             .await
             .map_err(|e| ApiError::Upstream(format!("LAB mint was rejected. {e}")))?;
+        drop(guard); // The node has accepted this nonce. Other sends can now be submitted.
         let receipt = pending
             .get_receipt()
             .await

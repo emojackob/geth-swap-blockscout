@@ -149,9 +149,9 @@ export const api = {
     apiSend<LabSettings>("/api/admin/settings", body, "PUT"),
   addAdmin: (address: string) => apiSend<LabSettings>("/api/admin/admins", { address }),
   removeAdmin: (address: string) => apiSend<LabSettings>("/api/admin/admins", { address }, "DELETE"),
-  logs: (service: string, q: string) =>
+  logs: (service: string, q: string, channel?: string) =>
     apiGet<{ service: string; present: boolean; lines: string }>(
-      `/api/admin/logs?service=${encodeURIComponent(service)}&q=${encodeURIComponent(q)}&lines=300`,
+      `/api/admin/logs?service=${encodeURIComponent(service)}&q=${encodeURIComponent(q)}&lines=300${channel ? `&channel=${encodeURIComponent(channel)}` : ""}`,
     ),
 };
 

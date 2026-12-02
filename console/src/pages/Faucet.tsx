@@ -112,7 +112,14 @@ export function Faucet() {
                 <tr key={`${row.hash}${row.at}`} className="h-9 border-b border-line hover:bg-muted">
                   <td>{age(row.at)}</td>
                   <td>{row.detail}</td>
-                  <td><Mono>{short(row.hash)}</Mono></td>
+                  <td>
+                    {config.data ? (
+                      <a className="text-info underline underline-offset-2" href={explorer(config.data.blockscoutUrl, "tx", row.hash)}
+                        target="_blank" rel="noopener noreferrer" aria-label={`View transaction ${row.hash} on Blockscout (opens in a new tab)`}>
+                        <Mono>{short(row.hash)}</Mono>
+                      </a>
+                    ) : <Mono>{short(row.hash)}</Mono>}
+                  </td>
                 </tr>
               ))}
             </tbody>

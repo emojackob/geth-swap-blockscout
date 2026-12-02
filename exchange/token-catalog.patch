@@ -68,8 +68,64 @@ index 0000000..06dd849
 +  const value = useMemo(() => ({ tokens, times, failed, refresh }), [tokens, times, failed, refresh])
 +  return <TokenCatalogContext.Provider value={value}>{children}</TokenCatalogContext.Provider>
 +}
+diff --git i/src/components/SearchModal/AddTokenToWallet.tsx w/src/components/SearchModal/AddTokenToWallet.tsx
+new file mode 100644
+index 0000000..a7d8081
+--- /dev/null
++++ w/src/components/SearchModal/AddTokenToWallet.tsx
+@@ -0,0 +1,50 @@
++import React, { useState } from 'react'
++import { Token } from '@pancakeswap-libs/sdk'
++import { useActiveWeb3React } from '../../hooks'
++import useToast from '../../hooks/useToast'
++import { LinkStyledButton } from '../Shared'
++
++interface WalletProvider {
++  request?: (args: { method: string; params?: Record<string, unknown> }) => Promise<unknown>
++}
++
++export default function AddTokenToWallet({ token }: { token: Token }) {
++  const { account, library } = useActiveWeb3React()
++  const { toastSuccess, toastInfo, toastError } = useToast()
++  const [pending, setPending] = useState(false)
++
++  async function add(event: React.MouseEvent<HTMLButtonElement>) {
++    event.stopPropagation()
++    const wallet = (account ? library?.provider : window.ethereum) as WalletProvider | undefined
++    if (!wallet?.request) {
++      toastInfo('Connect a compatible wallet to add this token')
++      return
++    }
++    setPending(true)
++    try {
++      const chain = await wallet.request({ method: 'eth_chainId' })
++      if (Number(chain) !== token.chainId) {
++        toastInfo('Switch your wallet to BSC Lab', 'Then choose Add token to wallet again.')
++        return
++      }
++      const { address, symbol, decimals } = token
++      const added = await wallet.request({
++        method: 'wallet_watchAsset',
++        params: { type: 'ERC20', options: { address, symbol, decimals } },
++      })
++      if (added === true) toastSuccess(`${symbol} added to wallet`)
++      else toastInfo('Wallet did not confirm adding the token')
++    } catch (error) {
++      if (error?.code === 4001) toastInfo('Wallet request cancelled')
++      else toastError('Could not add token to wallet', error?.message)
++    } finally {
++      setPending(false)
++    }
++  }
++
++  return (
++    <LinkStyledButton type="button" disabled={pending} onClick={add} style={{ alignSelf: 'flex-start', pointerEvents: 'auto' }}>
++      {pending ? 'Waiting for wallet…' : 'Add token to wallet'}
++    </LinkStyledButton>
++  )
++}
 diff --git i/src/components/SearchModal/CurrencyList.tsx w/src/components/SearchModal/CurrencyList.tsx
-index 44d0196..3981f29 100644
+index 44d0196..4a2c537 100644
 --- i/src/components/SearchModal/CurrencyList.tsx
 +++ w/src/components/SearchModal/CurrencyList.tsx
 @@ -1,10 +1,10 @@
@@ -85,7 +141,15 @@ index 44d0196..3981f29 100644
  import { useAddUserToken, useRemoveUserAddedToken } from '../../state/user/hooks'
  import { useCurrencyBalance } from '../../state/wallet/hooks'
  import { LinkStyledButton } from '../Shared'
-@@ -95,6 +95,8 @@ function CurrencyRow({
+@@ -14,6 +14,7 @@ import { RowFixed } from '../Row'
+ import CurrencyLogo from '../CurrencyLogo'
+ import { MouseoverTooltip } from '../Tooltip'
+ import { FadedSpan, MenuItem } from './styleds'
++import AddTokenToWallet from './AddTokenToWallet'
+ import Loader from '../Loader'
+ import { isTokenOnList } from '../../utils'
+ 
+@@ -95,6 +96,8 @@ function CurrencyRow({
  }) {
    const { account, chainId } = useActiveWeb3React()
    const key = currencyKey(currency)
@@ -94,7 +158,7 @@ index 44d0196..3981f29 100644
    const selectedTokenList = useSelectedTokenList()
    const isOnSelectedList = isTokenOnList(selectedTokenList, currency)
    const customAdded = useIsUserAddedToken(currency)
-@@ -114,7 +116,14 @@ function CurrencyRow({
+@@ -114,7 +117,14 @@ function CurrencyRow({
      >
        <CurrencyLogo currency={currency} size="24px" />
        <Column>
@@ -110,12 +174,20 @@ index 44d0196..3981f29 100644
          <FadedSpan>
            {!isOnSelectedList && customAdded && !(currency instanceof WrappedTokenInfo) ? (
              <Text>
-@@ -199,7 +208,7 @@ export default function CurrencyList({
+@@ -143,6 +153,7 @@ function CurrencyRow({
+             </Text>
+           ) : null}
+         </FadedSpan>
++        {currency instanceof Token && <AddTokenToWallet token={currency} />}
+       </Column>
+       <TokenTags currency={currency} />
+       <RowFixed style={{ justifySelf: 'flex-end' }}>
+@@ -199,7 +210,7 @@ export default function CurrencyList({
        width="100%"
        itemData={itemData}
        itemCount={itemData.length}
 -      itemSize={56}
-+      itemSize={76}
++      itemSize={96}
        itemKey={itemKey}
      >
        {Row}

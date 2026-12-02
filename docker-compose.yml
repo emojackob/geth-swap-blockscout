@@ -205,6 +205,12 @@ services:
     volumes:
       - lab-data:/data
       - lab-logs:/logs
+      - type: volume
+        source: blockscout-logs
+        target: /logs/blockscout
+        read_only: true
+        volume:
+          nocopy: true
     ports:
       - "18080:18080"
     depends_on:
