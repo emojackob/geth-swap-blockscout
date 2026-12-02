@@ -10,7 +10,7 @@ export type PublicConfig = {
   siweStatement: string;
 };
 
-export type Identity = { address: string; chainId: number; role: "admin" };
+export type Identity = ({ address: string } | { username: string }) & { chainId: number; role: "admin" };
 
 export type Status = {
   reachable: boolean;
@@ -56,6 +56,8 @@ export type PoolsResponse = {
   wbnb?: string;
   lab?: string;
   pools: Pool[];
+  infinity?: Record<string, { poolId: string; key: { poolManager: string; fee: number } }>;
+  v3?: { pool: string; fee: number; seedTx?: string } | null;
 };
 
 export type FaucetInfo = {
@@ -125,6 +127,7 @@ export const api = {
     if (!res.ok) throw new Error(await readError(res));
     return (await res.json()) as Identity;
   },
+  login: (username: string, password: string) => apiSend<Identity>("/api/auth/login", { username, password }),
   siweMessage: (address: string, chainId: number) =>
     apiSend<{ message: string }>("/api/auth/siwe-message", { address, chainId }),
   verify: (message: string, signature: string) =>
@@ -139,10 +142,6 @@ export const api = {
     }),
   activity: () => apiGet<Activity[]>("/api/admin/activity"),
   pools: () => apiGet<PoolsResponse>("/api/admin/pools"),
-  quote: (amount: string, tokenIn: string, tokenOut: string) =>
-    apiGet<{ amountIn: string; amountOut: string; feeBps: number }>(
-      `/api/admin/quote?amount=${encodeURIComponent(amount)}&tokenIn=${tokenIn}&tokenOut=${tokenOut}`,
-    ),
   contracts: () => apiGet<{ deployments: Deployments | null }>("/api/admin/contracts"),
   accounts: () => apiGet<DevAccount[]>("/api/admin/accounts"),
   settings: () => apiGet<LabSettings>("/api/admin/settings"),

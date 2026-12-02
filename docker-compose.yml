@@ -1,7 +1,15 @@
 name: bsc-lab
 
+x-container-logs: &container-logs
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   bsc:
+    logging: *container-logs
+    stop_grace_period: 2m
     image: ghcr.io/bnb-chain/bsc:1.8.2
     user: "0:0"
     entrypoint: ["/bin/bash", "/lab/entrypoint.sh"]
@@ -25,9 +33,10 @@ services:
     restart: unless-stopped
 
   deploy:
+    logging: *container-logs
     build: ./deploy
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    environment:
+      LAB_DEPLOY_RPC: http://bsc:8545
     volumes:
       - lab-data:/data
       - lab-logs:/logs
@@ -36,7 +45,36 @@ services:
         condition: service_healthy
     restart: "no"
 
+  pancakeswap-web:
+    logging: *container-logs
+    profiles: ["upstream"]
+    build:
+      context: ./exchange/full
+      args:
+        - NEXT_PUBLIC_PRIVY_APP_ID
+        - NEXT_PUBLIC_PRIVY_CLIENT_ID
+        - NEXT_PUBLIC_FIREBASE_API_KEY
+        - NEXT_PUBLIC_FIREBASE_APP_ID
+    ports:
+      - "127.0.0.1:18082:3000"
+    restart: unless-stopped
+
+  pancakeswap:
+    logging: *container-logs
+    build: ./exchange
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:18081:80"
+    volumes:
+      - lab-data:/data:ro
+    depends_on:
+      deploy:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   blockscout-db:
+    logging: *container-logs
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: blockscout
@@ -54,6 +92,7 @@ services:
     restart: unless-stopped
 
   blockscout-redis:
+    logging: *container-logs
     image: redis:7-alpine
     ports:
       - "16379:6379"
@@ -65,7 +104,10 @@ services:
     restart: unless-stopped
 
   blockscout:
-    image: ghcr.io/blockscout/blockscout:9.0.2
+    logging: *container-logs
+    build: ./blockscout
+    volumes:
+      - blockscout-logs:/app/logs
     depends_on:
       bsc:
         condition: service_healthy
@@ -78,7 +120,7 @@ services:
     ports:
       - "4001:4000"
     command: >
-      sh -c "bin/blockscout eval \"Elixir.Explorer.ReleaseTasks.create_and_migrate()\" && bin/blockscout start"
+      sh -ec "bin/blockscout eval \"Elixir.Explorer.ReleaseTasks.create_and_migrate()\" && bin/blockscout start"
     environment:
       DATABASE_URL: postgresql://blockscout:blockscout@host.docker.internal:7432/blockscout
       ECTO_USE_SSL: "false"
@@ -110,6 +152,7 @@ services:
       start_period: 90s
 
   blockscout-frontend:
+    logging: *container-logs
     image: ghcr.io/blockscout/frontend:v2.3.5
     ports:
       - "3001:3000"
@@ -134,6 +177,7 @@ services:
     restart: unless-stopped
 
   blockscout-proxy:
+    logging: *container-logs
     image: nginx:1.27-alpine
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -147,12 +191,16 @@ services:
     restart: unless-stopped
 
   api:
+    logging: *container-logs
     build:
       context: .
       dockerfile: crates/api/Dockerfile
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
+      BLOCKSCOUT_API_URL: http://host.docker.internal:4000
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-123456}"
       LISTEN: 0.0.0.0:18080
     volumes:
       - lab-data:/data
@@ -174,4 +222,5 @@ volumes:
   bsc-data:
   lab-data:
   lab-logs:
+  blockscout-logs:
   blockscout-db:

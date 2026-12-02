@@ -4,6 +4,15 @@ import { api } from "../lib/api";
 import { explorer, formatAmount, short } from "../lib/format";
 import { CopyButton, Mono } from "../components/ui";
 
+const contractKinds: Record<string, string> = {
+  WBNB: "Token", LabToken: "Token", Multicall3: "Utility",
+  PancakeFactory: "PancakeSwap V2", PancakeRouter: "PancakeSwap V2",
+  Vault: "Infinity", CLPoolManager: "Infinity", BinPoolManager: "Infinity",
+  PancakeV3Factory: "PancakeSwap V3", PancakeV3PoolDeployer: "PancakeSwap V3",
+  QuoterV2: "PancakeSwap V3", SwapRouter: "PancakeSwap V3", NFTDescriptorEx: "PancakeSwap V3",
+  NonfungiblePositionManager: "PancakeSwap V3", NonfungibleTokenPositionDescriptor: "PancakeSwap V3",
+};
+
 export function Contracts() {
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const status = useQuery({ queryKey: ["overview"], queryFn: api.overview, refetchInterval: 4000 });
@@ -12,7 +21,7 @@ export function Contracts() {
   const logs = useQuery({ queryKey: ["logs", "geth", ""], queryFn: () => api.logs("geth", "") });
   const deployed = contracts.data?.deployments;
   const rows = deployed
-    ? Object.entries(deployed.contracts).map(([name, item]) => ({ name, ...item, kind: name.startsWith("Pancake") ? "PancakeSwap V2" : "Token" }))
+    ? Object.entries(deployed.contracts).map(([name, item]) => ({ name, ...item, kind: contractKinds[name] ?? "Contract" }))
     : [];
 
   return (
@@ -53,14 +62,14 @@ export function Contracts() {
                       <span className="inline-flex items-center gap-1">
                         <Mono>{row.address}</Mono>
                         <CopyButton value={row.address} />
-                        {config.data ? <a className="text-info" href={explorer(config.data.blockscoutUrl, "address", row.address)}>Blockscout</a> : null}
+                        {config.data ? <a className="text-info" target="_blank" rel="noopener noreferrer" href={explorer(config.data.blockscoutUrl, "address", row.address)}>Blockscout</a> : null}
                       </span>
                     </td>
                     <td>{row.kind}</td>
                     <td>
                       <span className="inline-flex items-center gap-1">
                         <Mono>{short(row.tx)}</Mono>
-                        {config.data ? <a className="text-info" href={explorer(config.data.blockscoutUrl, "tx", row.tx)}>Blockscout</a> : null}
+                        {config.data ? <a className="text-info" target="_blank" rel="noopener noreferrer" href={explorer(config.data.blockscoutUrl, "tx", row.tx)}>Blockscout</a> : null}
                       </span>
                     </td>
                   </tr>

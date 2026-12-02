@@ -34,6 +34,11 @@ BIND_IP="$(hostname -i 2>/dev/null | awk '{print $1}')"
 if [ -z "${BIND_IP}" ]; then
   BIND_IP=0.0.0.0
 fi
+# Migrate a legacy unbounded file while its former writer is stopped.
+if (( $(stat -c %s "$LOG") > 16 * 1024 * 1024 )); then
+  tail -c 16777216 "$LOG" | sed '1d' > "$LOG.trim"
+  mv -f "$LOG.trim" "$LOG"
+fi
 exec "$GETH" \
   --datadir "$DATADIR" \
   --networkid "$CHAIN_ID" \
@@ -55,5 +60,5 @@ exec "$GETH" \
   --cache "$CACHE" \
   --miner.gasprice 1000000000 \
   --history.transactions 0 \
-  --verbosity 3 \
-  2>&1 | tee -a "$LOG"
+  --log.file "$LOG" --log.rotate --log.maxsize 16 --log.maxbackups 2 \
+  --verbosity 3

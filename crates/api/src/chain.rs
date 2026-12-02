@@ -256,21 +256,25 @@ pub fn load_deployments(path: &std::path::Path) -> Option<Deployments> {
 }
 
 pub fn load_activity(path: &std::path::Path) -> Vec<Activity> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    text.lines()
-        .filter_map(|line| serde_json::from_str::<Activity>(line).ok())
-        .collect()
+    let mut items = Vec::new();
+    for file in [path.with_added_extension("2"), path.with_added_extension("1"), path.to_owned()] {
+        if let Ok(text) = std::fs::read_to_string(file) {
+            items.extend(text.lines().filter_map(|line| serde_json::from_str::<Activity>(line).ok()));
+        }
+    }
+    items
 }
 
 pub fn append_activity(path: &std::path::Path, item: &Activity) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        use std::io::Write;
-        let _ = writeln!(file, "{}", serde_json::to_string(item).unwrap_or_default());
+    let packaged = std::path::Path::new("/app/rotate_log.py");
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/rotate_log.py");
+    let helper = if packaged.exists() { packaged } else { &source };
+    let result = std::process::Command::new("python3")
+        .arg(helper).arg("activity").arg(path)
+        .arg(serde_json::to_string(item).expect("serializable activity"))
+        .status();
+    if !matches!(result, Ok(status) if status.success()) {
+        tracing::warn!("could not append faucet activity");
     }
 }
 

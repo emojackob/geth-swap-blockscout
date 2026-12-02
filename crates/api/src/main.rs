@@ -4,6 +4,7 @@ mod config;
 mod error;
 mod models;
 mod settings;
+mod token_catalog;
 mod units;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
@@ -49,6 +50,7 @@ use crate::{
 struct AppState {
     cfg: Config,
     chain: Chain,
+    catalog: tokio::sync::Mutex<token_catalog::Catalog>,
     settings: Arc<Settings>,
 }
 
@@ -64,6 +66,7 @@ async fn main() {
         cfg: cfg.clone(),
         chain,
         settings,
+        catalog: Default::default(),
     });
 
     let key = Key::try_from(cfg.session_key().as_slice()).expect("session key");
@@ -101,6 +104,7 @@ async fn main() {
     }
 
     let auth = Router::new()
+        .route("/api/auth/login", post(password_login))
         .route("/api/auth/nonce", get(nonce))
         .route("/api/auth/siwe-message", post(siwe_message))
         .route("/api/auth/verify", post(verify))
@@ -127,6 +131,7 @@ async fn main() {
     let public = Router::new()
         .route("/api/health", get(health))
         .route("/api/config", get(public_config))
+        .route("/api/tokens", get(token_catalog::list))
         .route("/api/status", get(status))
         .route("/api/deployments", get(deployments_public));
 
@@ -213,6 +218,23 @@ async fn deployments_public(State(state): State<Arc<AppState>>) -> Json<Value> {
         Some(doc) => Json(serde_json::to_value(doc).unwrap_or(json!(null))),
         None => Json(json!(null)),
     }
+}
+
+async fn password_login(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    session: Session,
+    Json(body): Json<models::PasswordLogin>,
+) -> Result<Json<models::Identity>, ApiError> {
+    require_origin(&headers, &state.cfg)?;
+    if body.username.is_empty() || body.password.is_empty()
+        || body.username != state.cfg.admin_username || body.password != state.cfg.admin_password
+    {
+        return Err(ApiError::InvalidCredentials);
+    }
+    auth::start_session(&session, models::Principal::Account(body.username), state.cfg.chain_id)
+        .await
+        .map(Json)
 }
 
 async fn nonce(session: Session) -> Result<String, ApiError> {
@@ -353,7 +375,7 @@ async fn overview(State(state): State<Arc<AppState>>) -> Json<Value> {
     let mut value = body.as_object().cloned().unwrap_or_default();
     value.insert(
         "poolCount".into(),
-        json!(deployments.as_ref().map(|d| d.pools.len()).unwrap_or(0)),
+        json!(deployments.as_ref().map(|d| d.pools.len() + usize::from(d.v3.is_some()) + d.infinity.len()).unwrap_or(0)),
     );
     value.insert(
         "deployed".into(),
@@ -382,6 +404,8 @@ async fn pools(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiErr
         "wbnb": deployments.contracts.get("WBNB").map(|c| &c.address),
         "lab": deployments.contracts.get("LabToken").map(|c| &c.address),
         "pools": pools,
+        "v3": deployments.v3,
+        "infinity": deployments.infinity,
     })))
 }
 
@@ -478,18 +502,54 @@ async fn logs(State(state): State<Arc<AppState>>, Query(q): Query<LogQuery>) -> 
     };
     let path = state.cfg.log_dir.join(file);
     let lines = q.lines.unwrap_or(200).clamp(20, 1000);
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
-    let mut kept: Vec<&str> = text.lines().collect();
-    if let Some(query) = q.q.as_ref().filter(|s| !s.is_empty()) {
-        kept.retain(|line| line.to_ascii_lowercase().contains(&query.to_ascii_lowercase()));
-    }
-    let start = kept.len().saturating_sub(lines);
+    let log_path = path.clone();
+    let output = tokio::task::spawn_blocking(move || {
+        tail_log(&log_path, lines, q.q.as_deref().unwrap_or_default())
+    }).await.ok().and_then(Result::ok).unwrap_or_default();
     Json(json!({
         "service": service,
         "path": path,
         "present": path.exists(),
-        "lines": kept[start..].join("\n"),
+        "lines": output,
     }))
+}
+
+fn tail_log(path: &std::path::Path, limit: usize, query: &str) -> std::io::Result<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    let mut pos = file.metadata()?.len();
+    let mut chunk = [0u8; 65536];
+    let mut reversed_line = Vec::new();
+    let mut matches = Vec::new();
+    let needle = query.to_ascii_lowercase();
+    let mut consume = |bytes: &mut Vec<u8>| {
+        bytes.reverse();
+        let line = String::from_utf8_lossy(bytes);
+        let line = line.trim_end_matches('\r');
+        if needle.is_empty() || line.to_ascii_lowercase().contains(&needle) {
+            matches.push(line.to_owned());
+        }
+        bytes.clear();
+        matches.len() == limit
+    };
+    let mut at_end = true;
+    'scan: while pos > 0 {
+        let size = pos.min(chunk.len() as u64) as usize;
+        pos -= size as u64;
+        file.seek(SeekFrom::Start(pos))?;
+        file.read_exact(&mut chunk[..size])?;
+        for &byte in chunk[..size].iter().rev() {
+            if byte == b'\n' {
+                if !at_end && consume(&mut reversed_line) { break 'scan; }
+            } else {
+                reversed_line.push(byte);
+            }
+            at_end = false;
+        }
+        if pos == 0 { consume(&mut reversed_line); }
+    }
+    matches.reverse();
+    Ok(matches.join("\n"))
 }
 
 async fn lab_balance(state: &AppState) -> Result<U256, ApiError> {

@@ -18,6 +18,8 @@ pub const DEFAULT_ADMINS: &[&str] = &[
 
 #[derive(Clone, Debug)]
 pub struct Config {
+    pub admin_username: String,
+    pub admin_password: String,
     pub bind: SocketAddr,
     pub chain_id: u64,
     pub chain_name: String,
@@ -39,8 +41,6 @@ pub struct Config {
 }
 
 impl Config {
-    /// `LISTEN` is the only environment variable this process reads.
-    /// Example: `0.0.0.0:18080`.
     pub async fn load() -> Self {
         let bind = listen_addr();
         let (siwe_scheme, siwe_domain, siwe_uri) = public_origin(bind);
@@ -50,6 +50,8 @@ impl Config {
         fs::create_dir_all(&log_dir).expect("create log dir");
         let rpc_url = resolve_rpc().await;
         Self {
+            admin_username: env::var("ADMIN_USERNAME").unwrap_or_else(|_| "admin".into()),
+            admin_password: env::var("ADMIN_PASSWORD").unwrap_or_else(|_| "123456".into()),
             bind,
             chain_id: CHAIN_ID,
             chain_name: CHAIN_NAME.into(),
@@ -152,7 +154,7 @@ fn random_bytes() -> [u8; 32] {
 }
 
 async fn resolve_rpc() -> String {
-    for url in ["http://127.0.0.1:8545", "http://host.docker.internal:8545"] {
+    for url in ["http://127.0.0.1:8545", "http://bsc:8545", "http://host.docker.internal:8545"] {
         if rpc_up(url).await {
             tracing::info!(%url, "using chain rpc");
             return url.to_string();

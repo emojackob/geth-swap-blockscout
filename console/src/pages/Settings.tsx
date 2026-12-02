@@ -60,17 +60,19 @@ export function Settings() {
   });
 
   return (
-    <div className="flex max-w-2xl flex-col gap-8">
+    <div className="settings-layout">
       <section className="panel flex flex-col gap-4 p-5">
         <h2 className="text-[16px] leading-6 font-semibold">Admin allowlist</h2>
         <p className="text-[13px] leading-[18px] text-ink-soft">
-          A valid signature from any other address is refused. The first three lab accounts are seeded. This list is stored in the lab data volume, not in an environment file.
+          Wallets on this list can sign in to the console.
         </p>
+        {settings.isPending && <p role="status">Loading wallet access…</p>}
+        {settings.isError && <p role="alert" className="text-bad">Could not load settings. <button onClick={() => settings.refetch()}>Retry</button></p>}
         <ul className="flex flex-col gap-2">
           {(settings.data?.admins ?? []).map((item) => (
             <li key={item} className="flex items-center justify-between gap-3">
               <Mono>{item}</Mono>
-              <Button variant="danger" type="button" onClick={() => remove.mutate(item)}>
+              <Button variant="danger" type="button" disabled={remove.isPending} onClick={() => remove.mutate(item)}>
                 Remove
               </Button>
             </li>
@@ -79,7 +81,7 @@ export function Settings() {
         <Field label="Add address" hint="Checksummed or all lowercase.">
           <TextInput className="font-mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x…" />
         </Field>
-        <Button type="button" onClick={() => add.mutate()} disabled={add.isPending}>
+        <Button type="button" onClick={() => add.mutate()} disabled={add.isPending || !address.trim()}>
           Add admin
         </Button>
       </section>
@@ -94,7 +96,7 @@ export function Settings() {
         <Field label="Confirm above" hint="The public faucet asks again when the amount is larger than this.">
           <TextInput className="font-mono nums" value={confirmAbove} onChange={(e) => setConfirmAbove(e.target.value)} />
         </Field>
-        <Button type="button" onClick={() => save.mutate()} disabled={save.isPending}>
+        <Button type="button" onClick={() => save.mutate()} disabled={save.isPending || !ready}>
           Save faucet settings
         </Button>
       </section>

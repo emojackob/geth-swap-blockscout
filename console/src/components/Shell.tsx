@@ -2,6 +2,8 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Blocks,
+  Boxes,
+  ExternalLink,
   Droplets,
   FileText,
   LayoutDashboard,
@@ -16,7 +18,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useAccount, useDisconnect } from "wagmi";
 import { api } from "../lib/api";
-import { formatAmount, gwei, short } from "../lib/format";
+import { short } from "../lib/format";
 import { CopyButton, Mono } from "./ui";
 
 const NAV = [
@@ -31,6 +33,7 @@ const NAV = [
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
+  const identityLabel = me.data && ("username" in me.data ? me.data.username : short(me.data.address));
   const status = useQuery({
     queryKey: ["status", me.data ? "admin" : "public"],
     queryFn: () => (me.data ? api.overview() : api.status()),
@@ -52,20 +55,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const live = status.data?.reachable && !status.data.syncing;
+  const live = status.data?.reachable;
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="console-shell min-h-screen bg-canvas text-ink">
       <aside
         className={`fixed inset-y-0 left-0 z-20 hidden border-r border-line bg-surface min-[1024px]:flex min-[1024px]:flex-col ${collapsed ? "w-14" : "w-[232px]"}`}
       >
-        <SidebarBody collapsed={collapsed} path={path} signedIn={Boolean(me.data)} address={me.data?.address} />
+        <SidebarBody collapsed={collapsed} path={path} identityLabel={identityLabel} />
       </aside>
       {open ? (
         <div className="fixed inset-0 z-30 min-[1024px]:hidden">
           <button className="absolute inset-0 bg-[var(--overlay)]" aria-label="Close menu" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-[232px] border-r border-line bg-surface">
-            <SidebarBody collapsed={false} path={path} signedIn={Boolean(me.data)} address={me.data?.address} onNavigate={() => setOpen(false)} />
+            <SidebarBody collapsed={false} path={path} identityLabel={identityLabel} onNavigate={() => setOpen(false)} />
           </aside>
         </div>
       ) : null}
@@ -77,24 +80,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <button className="hidden text-ink-soft min-[1024px]:inline" aria-label="Collapse sidebar" onClick={() => setCollapsed((v) => !v)}>
             <Menu size={16} strokeWidth={1.5} />
           </button>
-          <h1 className="text-[16px] leading-6 font-semibold tracking-[-0.02em]">{title}</h1>
+          <span className="workspace-path">Workspace <span aria-hidden="true">/</span> <strong>{title}</strong></span>
           <div className="ml-auto flex items-center gap-3 text-[12px] leading-4 text-ink-soft">
             <span className="hidden items-center gap-2 sm:flex">
-              <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-brass" : "bg-bad"}`} />
-              <Mono>{live ? "RPC live" : "RPC down"}</Mono>
-              <Mono>block {status.data?.blockNumber ?? "—"}</Mono>
-              <Mono>id {status.data?.chainId ?? "—"}</Mono>
-              <Mono>{gwei(status.data?.gasPrice)}</Mono>
-              <Mono>faucet {formatAmount(status.data?.faucetNative)} BNB</Mono>
+              <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-ok" : "bg-bad"}`} />
+              <Mono>{!status.data ? "Checking RPC" : live ? "RPC live" : "RPC down"}</Mono>
             </span>
-            <button className="rounded-[6px] border border-line px-2 py-1" onClick={() => setPalette(true)}>
-              ⌘K
+            <button aria-label="Search workspace" className="inline-flex items-center gap-2 rounded-[6px] border border-line px-2 py-1" onClick={() => setPalette(true)}>
+              <Search size={14} aria-hidden="true"/> <span className="hidden sm:inline">Search</span>
             </button>
             <ThemeButton />
-            <WalletMenu />
+            <WalletMenu signedIn={Boolean(me.data)} />
           </div>
         </header>
-        <main className="px-4 py-6 min-[1024px]:px-6">{children}</main>
+        <main className="workspace"><h1 className="page-title">{title}</h1>{children}</main>
       </div>
       {palette ? <CommandPalette onClose={() => setPalette(false)} /> : null}
     </div>
@@ -104,20 +103,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
 function SidebarBody({
   collapsed,
   path,
-  signedIn,
-  address,
+  identityLabel,
   onNavigate,
 }: {
   collapsed: boolean;
   path: string;
-  signedIn: boolean;
-  address?: string;
+  identityLabel?: string | null;
   onNavigate?: () => void;
 }) {
+  const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-[52px] items-center gap-2 px-3">
-        <span className="h-2 w-2 rounded-full bg-brass" />
+      <div className="side-brand lab-brand">
+        <span className="lab-mark"><Boxes size={20}/></span>
         {collapsed ? null : <span className="text-[16px] leading-6 font-semibold">BSC Lab</span>}
       </div>
       <nav className="flex flex-col gap-1 px-2">
@@ -127,6 +125,9 @@ function SidebarBody({
           return (
             <Link
               key={item.to}
+              aria-current={active ? "page" : undefined}
+              aria-label={item.label}
+              title={item.label}
               to={item.to}
               onClick={onNavigate}
               className={`flex h-8 items-center gap-2 rounded-[6px] px-2 text-[14px] ${active ? "border-l-2 border-brass bg-brass-subtle text-ink" : "text-ink-soft"}`}
@@ -136,9 +137,11 @@ function SidebarBody({
             </Link>
           );
         })}
+        <a className="exchange-link" target="_blank" rel="noopener noreferrer" href="http://localhost:18081/#/swap" title="Open PancakeSwap" aria-label="Open PancakeSwap"><ExternalLink size={16}/>{!collapsed && "PancakeSwap"}</a>
+        {config.data && <a className="exchange-link" target="_blank" rel="noopener noreferrer" href={config.data.blockscoutUrl} title="Open Blockscout" aria-label="Open Blockscout"><Blocks size={16}/>{!collapsed && "Blockscout"}</a>}
       </nav>
-      <div className="mt-auto border-t border-line px-3 py-3 text-[12px] leading-4 text-ink-faint">
-        {signedIn && address ? <Mono>{short(address)}</Mono> : "Not signed in."}
+      <div title={identityLabel ?? undefined} className="truncate mt-auto border-t border-line px-3 py-3 text-[12px] leading-4 text-ink-faint">
+        {identityLabel ? <Mono>{identityLabel}</Mono> : "Not signed in."}
       </div>
     </div>
   );
@@ -162,11 +165,17 @@ function ThemeButton() {
   );
 }
 
-function WalletMenu() {
+function WalletMenu({ signedIn }: { signedIn: boolean }) {
   const account = useAccount();
   const { disconnect } = useDisconnect();
   const [open, setOpen] = useState(false);
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
+  async function signOut() {
+    await api.logout();
+    if (account.address) disconnect();
+    window.location.assign("/");
+  }
+  if (!account.address && signedIn) return <button onClick={signOut}>Sign out</button>;
   if (!account.address) return <span className="text-ink-faint">No wallet</span>;
   return (
     <div className="relative">
@@ -187,11 +196,7 @@ function WalletMenu() {
           ) : null}
           <button
             className="block w-full rounded-[6px] px-2 py-1 text-left hover:bg-muted"
-            onClick={async () => {
-              await api.logout();
-              disconnect();
-              window.location.assign("/");
-            }}
+            onClick={signOut}
           >
             Sign out
           </button>

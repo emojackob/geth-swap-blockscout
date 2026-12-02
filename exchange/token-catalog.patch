@@ -1,0 +1,240 @@
+diff --git i/src/Providers.tsx w/src/Providers.tsx
+index b719ece..37c21cc 100644
+--- i/src/Providers.tsx
++++ w/src/Providers.tsx
+@@ -6,6 +6,7 @@ import { NetworkContextName } from './constants'
+ import store from './state'
+ import getLibrary from './utils/getLibrary'
+ import { ThemeContextProvider } from './ThemeContext'
++import TokenCatalogProvider from './TokenCatalogProvider'
+ 
+ const Web3ProviderNetwork = createWeb3ReactRoot(NetworkContextName)
+ 
+@@ -15,7 +16,7 @@ const Providers: React.FC = ({ children }) => {
+       <Web3ProviderNetwork getLibrary={getLibrary}>
+         <Provider store={store}>
+           <ThemeContextProvider>
+-            <ModalProvider>{children}</ModalProvider>
++            <TokenCatalogProvider><ModalProvider>{children}</ModalProvider></TokenCatalogProvider>
+           </ThemeContextProvider>
+         </Provider>
+       </Web3ProviderNetwork>
+diff --git i/src/TokenCatalogProvider.tsx w/src/TokenCatalogProvider.tsx
+new file mode 100644
+index 0000000..06dd849
+--- /dev/null
++++ w/src/TokenCatalogProvider.tsx
+@@ -0,0 +1,43 @@
++import React, { useCallback, useMemo, useRef, useState } from 'react'
++import { ChainId } from '@pancakeswap-libs/sdk'
++import { TokenCatalogContext, WrappedTokenInfo } from './state/lists/hooks'
++
++interface CatalogEntry {
++  address: string
++  decimals: number
++  name: string
++  symbol: string
++  deployedAt: number | null
++}
++
++export default function TokenCatalogProvider({ children }: { children: React.ReactNode }) {
++  const [tokens, setTokens] = useState<Record<string, WrappedTokenInfo>>({})
++  const [times, setTimes] = useState<Record<string, number | null>>({})
++  const [failed, setFailed] = useState(false)
++  const pending = useRef(false)
++  const refresh = useCallback(async () => {
++    if (pending.current) return
++    pending.current = true
++    try {
++      const response = await fetch('/api/tokens', { cache: 'no-store' })
++      if (!response.ok) throw new Error('Token directory unavailable')
++      const entries: CatalogEntry[] = await response.json()
++      const nextTokens: typeof tokens = {}
++      const nextTimes: typeof times = {}
++      entries.forEach(({ address, name, symbol, decimals, deployedAt }) => {
++        const token = new WrappedTokenInfo({ chainId: ChainId.MAINNET, address, decimals, name, symbol }, [])
++        nextTokens[token.address] = token
++        nextTimes[token.address] = deployedAt
++      })
++      setTokens(nextTokens)
++      setTimes(nextTimes)
++      setFailed(false)
++    } catch {
++      setFailed(true)
++    } finally {
++      pending.current = false
++    }
++  }, [])
++  const value = useMemo(() => ({ tokens, times, failed, refresh }), [tokens, times, failed, refresh])
++  return <TokenCatalogContext.Provider value={value}>{children}</TokenCatalogContext.Provider>
++}
+diff --git i/src/components/SearchModal/CurrencyList.tsx w/src/components/SearchModal/CurrencyList.tsx
+index 44d0196..3981f29 100644
+--- i/src/components/SearchModal/CurrencyList.tsx
++++ w/src/components/SearchModal/CurrencyList.tsx
+@@ -1,10 +1,10 @@
+ import { Currency, CurrencyAmount, currencyEquals, ETHER, Token } from '@pancakeswap-libs/sdk'
+-import React, { CSSProperties, MutableRefObject, useCallback, useMemo } from 'react'
++import React, { CSSProperties, MutableRefObject, useCallback, useContext, useMemo } from 'react'
+ import { FixedSizeList } from 'react-window'
+ import styled from 'styled-components'
+ import { Text } from '@pancakeswap-libs/uikit'
+ import { useActiveWeb3React } from '../../hooks'
+-import { useSelectedTokenList, WrappedTokenInfo } from '../../state/lists/hooks'
++import { TokenCatalogContext, useSelectedTokenList, WrappedTokenInfo } from '../../state/lists/hooks'
+ import { useAddUserToken, useRemoveUserAddedToken } from '../../state/user/hooks'
+ import { useCurrencyBalance } from '../../state/wallet/hooks'
+ import { LinkStyledButton } from '../Shared'
+@@ -95,6 +95,8 @@ function CurrencyRow({
+ }) {
+   const { account, chainId } = useActiveWeb3React()
+   const key = currencyKey(currency)
++  const { times } = useContext(TokenCatalogContext)
++  const timestamp = times[key]
+   const selectedTokenList = useSelectedTokenList()
+   const isOnSelectedList = isTokenOnList(selectedTokenList, currency)
+   const customAdded = useIsUserAddedToken(currency)
+@@ -114,7 +116,14 @@ function CurrencyRow({
+     >
+       <CurrencyLogo currency={currency} size="24px" />
+       <Column>
+-        <Text title={currency.name}>{currency.symbol}</Text>
++        <Text title={currency.name} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
++          {currency.symbol}{currency instanceof Token && <span title={currency.address}> · …{currency.address.slice(-6)}</span>}
++        </Text>
++        {currency instanceof Token && (
++          <Text fontSize="14px" color="textSubtle">
++            {timestamp != null ? new Date(timestamp * 1000).toLocaleString() : 'Deployment time unavailable'}
++          </Text>
++        )}
+         <FadedSpan>
+           {!isOnSelectedList && customAdded && !(currency instanceof WrappedTokenInfo) ? (
+             <Text>
+@@ -199,7 +208,7 @@ export default function CurrencyList({
+       width="100%"
+       itemData={itemData}
+       itemCount={itemData.length}
+-      itemSize={56}
++      itemSize={76}
+       itemKey={itemKey}
+     >
+       {Row}
+diff --git i/src/components/SearchModal/CurrencySearch.tsx w/src/components/SearchModal/CurrencySearch.tsx
+index 9445125..092d6b3 100644
+--- i/src/components/SearchModal/CurrencySearch.tsx
++++ w/src/components/SearchModal/CurrencySearch.tsx
+@@ -10,7 +10,7 @@ import useI18n from 'hooks/useI18n'
+ import { useActiveWeb3React } from '../../hooks'
+ import { AppState } from '../../state'
+ import { useAllTokens, useToken } from '../../hooks/Tokens'
+-import { useSelectedListInfo } from '../../state/lists/hooks'
++import { TokenCatalogContext, useSelectedListInfo } from '../../state/lists/hooks'
+ import { LinkStyledButton } from '../Shared'
+ import { isAddress } from '../../utils'
+ import Card from '../Card'
+@@ -22,7 +22,6 @@ import CommonBases from './CommonBases'
+ import CurrencyList from './CurrencyList'
+ import { filterTokens } from './filtering'
+ import SortButton from './SortButton'
+-import { useTokenComparator } from './sorting'
+ import { PaddedColumn, SearchInput, Separator } from './styleds'
+ 
+ interface CurrencySearchProps {
+@@ -62,7 +61,13 @@ export function CurrencySearch({
+     return s === '' || s === 'b' || s === 'bn' || s === 'bnb'
+   }, [searchQuery])
+ 
+-  const tokenComparator = useTokenComparator(invertSearchOrder)
++  const { times, failed, refresh } = useContext(TokenCatalogContext)
++  useEffect(() => {
++    if (!isOpen) return undefined
++    refresh()
++    const timer = window.setInterval(refresh, 15000)
++    return () => window.clearInterval(timer)
++  }, [isOpen, refresh])
+ 
+   const audioPlay = useSelector<AppState, AppState['user']['audioPlay']>((state) => state.user.audioPlay)
+ 
+@@ -73,7 +78,14 @@ export function CurrencySearch({
+ 
+   const filteredSortedTokens: Token[] = useMemo(() => {
+     if (searchToken) return [searchToken]
+-    const sorted = filteredTokens.sort(tokenComparator)
++    const sorted = [...filteredTokens].sort((a, b) => {
++      const left = times[a.address]
++      const right = times[b.address]
++      if (left == null && right != null) return 1
++      if (right == null && left != null) return -1
++      const byTime = (right || 0) - (left || 0)
++      return (invertSearchOrder ? -byTime : byTime) || a.address.localeCompare(b.address)
++    })
+     const symbolMatch = searchQuery
+       .toLowerCase()
+       .split(/\s+/)
+@@ -86,7 +98,7 @@ export function CurrencySearch({
+       ...sorted.filter((token) => token.symbol?.toLowerCase() === symbolMatch[0]),
+       ...sorted.filter((token) => token.symbol?.toLowerCase() !== symbolMatch[0]),
+     ]
+-  }, [filteredTokens, searchQuery, searchToken, tokenComparator])
++  }, [filteredTokens, searchQuery, searchToken, times, invertSearchOrder])
+ 
+   const handleCurrencySelect = useCallback(
+     (currency: Currency) => {
+@@ -161,11 +173,12 @@ export function CurrencySearch({
+           onChange={handleInput}
+           onKeyDown={handleEnter}
+         />
++        {failed && <Text role="status" fontSize="14px">Token directory unavailable. Retrying…</Text>}
+         {showCommonBases && (
+           <CommonBases chainId={chainId} onSelect={handleCurrencySelect} selectedCurrency={selectedCurrency} />
+         )}
+         <RowBetween>
+-          <Text fontSize="14px">{TranslateString(126, 'Token name')}</Text>
++          <Text fontSize="14px">Deployment time</Text>
+           <SortButton ascending={invertSearchOrder} toggleSortOrder={() => setInvertSearchOrder((iso) => !iso)} />
+         </RowBetween>
+       </PaddedColumn>
+diff --git i/src/components/SearchModal/styleds.tsx w/src/components/SearchModal/styleds.tsx
+index c1bdbb3..b89d71c 100644
+--- i/src/components/SearchModal/styleds.tsx
++++ w/src/components/SearchModal/styleds.tsx
+@@ -16,7 +16,7 @@ export const MenuItem = styled(RowBetween)`
+   padding: 4px 20px;
+   height: 56px;
+   display: grid;
+-  grid-template-columns: auto minmax(auto, 1fr) auto minmax(0, 72px);
++  grid-template-columns: auto minmax(0, 1fr) auto auto;
+   grid-gap: 16px;
+   cursor: ${({ disabled }) => !disabled && 'pointer'};
+   pointer-events: ${({ disabled }) => disabled && 'none'};
+diff --git i/src/state/lists/hooks.ts w/src/state/lists/hooks.ts
+index f66b50b..771cc2a 100644
+--- i/src/state/lists/hooks.ts
++++ w/src/state/lists/hooks.ts
+@@ -1,6 +1,6 @@
+ import { ChainId, Token } from '@pancakeswap-libs/sdk'
+ import { Tags, TokenInfo, TokenList } from '@uniswap/token-lists'
+-import { useMemo } from 'react'
++import { createContext, useContext, useMemo } from 'react'
+ import { useSelector } from 'react-redux'
+ import { AppState } from '../index'
+ 
+@@ -89,8 +89,17 @@ export function useSelectedListUrl(): string | undefined {
+   return useSelector<AppState, AppState['lists']['selectedListUrl']>(state => state.lists.selectedListUrl)
+ }
+ 
++export const TokenCatalogContext = createContext({
++  tokens: {} as Record<string, WrappedTokenInfo>,
++  times: {} as Record<string, number | null>,
++  failed: false,
++  refresh: () => Promise.resolve(),
++})
++
+ export function useSelectedTokenList(): TokenAddressMap {
+-  return useTokenList(useSelectedListUrl())
++  const base = useTokenList(useSelectedListUrl())
++  const { tokens } = useContext(TokenCatalogContext)
++  return useMemo(() => ({ ...base, [ChainId.MAINNET]: { ...base[ChainId.MAINNET], ...tokens } }), [base, tokens])
+ }
+ 
+ export function useSelectedListInfo(): { current: TokenList | null; pending: TokenList | null; loading: boolean } {

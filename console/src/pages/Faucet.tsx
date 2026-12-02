@@ -84,7 +84,7 @@ export function Faucet() {
         {send.data ? (
           <p className="text-[13px]">
             Mined.{" "}
-            <a className="text-info" href={config.data ? explorer(config.data.blockscoutUrl, "tx", send.data.txHash) : "#"}>
+            <a className="text-info" target="_blank" rel="noopener noreferrer" href={config.data ? explorer(config.data.blockscoutUrl, "tx", send.data.txHash) : "#"}>
               <Mono>{short(send.data.txHash, 10, 6)}</Mono>
             </a>
           </p>

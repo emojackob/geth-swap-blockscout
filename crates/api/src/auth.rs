@@ -7,16 +7,12 @@ use tower_sessions::Session;
 use crate::{
     config::{Config, STATEMENT},
     error::ApiError,
-    models::{Identity, SiweMessageRequest},
+    models::{Identity, Principal, SiweMessageRequest},
     settings::Settings,
 };
 
 const NONCE_KEY: &str = "nonce";
 const NONCE_EXP_KEY: &str = "nonce_exp";
-const ADDRESS_KEY: &str = "address";
-const CHAIN_KEY: &str = "chain_id";
-const ROLE_KEY: &str = "role";
-const AUTH_AT_KEY: &str = "authenticated_at";
 
 pub fn origin_allowed(headers: &HeaderMap, expected_origin: &str) -> bool {
     if let Some(origin) = headers.get(axum::http::header::ORIGIN).and_then(|v| v.to_str().ok()) {
@@ -170,47 +166,26 @@ pub async fn verify_login(
             "This address is not on the admin allowlist. An admin can add it from Settings.".into(),
         ));
     }
+    let principal = Principal::Wallet(signinwithethereum::eip55(&message.address));
+    start_session(session, principal, cfg.chain_id).await
+}
+
+pub async fn start_session(session: &Session, principal: Principal, chain_id: u64) -> Result<Identity, ApiError> {
+    session.cycle_id().await.map_err(|e| ApiError::Upstream(e.to_string()))?;
     session
-        .cycle_id()
+        .insert("admin_identity", (&principal, chain_id))
         .await
         .map_err(|e| ApiError::Upstream(e.to_string()))?;
-    let checksum = signinwithethereum::eip55(&message.address);
-    let now = OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339).unwrap_or_default();
-    session
-        .insert(ADDRESS_KEY, &checksum)
-        .await
-        .map_err(|e| ApiError::Upstream(e.to_string()))?;
-    session
-        .insert(CHAIN_KEY, cfg.chain_id)
-        .await
-        .map_err(|e| ApiError::Upstream(e.to_string()))?;
-    session
-        .insert(ROLE_KEY, "admin")
-        .await
-        .map_err(|e| ApiError::Upstream(e.to_string()))?;
-    session
-        .insert(AUTH_AT_KEY, &now)
-        .await
-        .map_err(|e| ApiError::Upstream(e.to_string()))?;
-    Ok(Identity {
-        address: checksum,
-        chain_id: cfg.chain_id,
-        role: "admin",
-    })
+    Ok(Identity { principal, chain_id, role: "admin" })
 }
 
 pub async fn current_identity(session: &Session) -> Result<Identity, ApiError> {
-    let address: Option<String> = session.get(ADDRESS_KEY).await.unwrap_or(None);
-    let chain_id: Option<u64> = session.get(CHAIN_KEY).await.unwrap_or(None);
-    let role: Option<String> = session.get(ROLE_KEY).await.unwrap_or(None);
-    match (address, chain_id, role) {
-        (Some(address), Some(chain_id), Some(role)) if role == "admin" => Ok(Identity {
-            address,
-            chain_id,
-            role: "admin",
-        }),
-        _ => Err(ApiError::Unauthorized),
-    }
+    let (principal, chain_id) = session
+        .get::<(Principal, u64)>("admin_identity")
+        .await
+        .map_err(|e| ApiError::Upstream(e.to_string()))?
+        .ok_or(ApiError::Unauthorized)?;
+    Ok(Identity { principal, chain_id, role: "admin" })
 }
 
 fn reject_bad_checksum(message: &Message) -> Result<(), ApiError> {

@@ -1,10 +1,12 @@
+import { OrbitSurface } from "../components/OrbitSurface";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useAccount, useConnect, useSignMessage, useSwitchChain } from "wagmi";
+import { ArrowUpRight, Boxes, Layers3 } from "lucide-react";
 import { api } from "../lib/api";
 import { labChain } from "../lib/wallet";
-import { Button, CopyButton, Mono } from "../components/ui";
+import { Button, CopyButton, Field, Mono, TextInput } from "../components/ui";
 
 export function SignIn() {
   const navigate = useNavigate();
@@ -16,6 +18,8 @@ export function SignIn() {
   const connect = useConnect();
   const switchChain = useSwitchChain();
   const sign = useSignMessage();
+  const [pending, setPending] = useState(false);
+  const [loginError, setLoginError] = useState("");
   const [phase, setPhase] = useState<"idle" | "preview" | "signing" | "error">("idle");
   const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
@@ -92,13 +96,38 @@ export function SignIn() {
       : `Local chain ${config.data?.chainId ?? ""} · waiting for node`;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-      <section className="enter w-full max-w-[420px] rounded-[8px] border border-line bg-surface p-6">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-brass" />
-          <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">BSC Lab</h1>
-        </div>
-        <p className="enter enter-late mt-3 font-mono text-[16px] leading-5 font-medium nums text-ink">{nodeLine}</p>
+    <div className="auth-screen">
+      <div className="auth-frame">
+        <aside className="network-cover">
+          <div className="lab-brand"><span className="lab-mark"><Boxes size={23}/></span>BSC Lab</div>
+          <OrbitSurface className="cover-blocks" />
+          <div className="cover-caption"><span className="network-tag"><Layers3 size={14}/> Local network · {config.data?.chainId ?? "…"}</span>
+            <h2>Network console</h2><p>{nodeLine}</p></div>
+        </aside>
+        <section className="auth-form">
+        <h1>Sign in</h1>
+        <p className="auth-intro">Access the BSC Lab workspace.</p>
+        <form className="mt-5 grid gap-3" onSubmit={async (event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          setLoginError("");
+          setPending(true);
+          try {
+            const identity = await api.login(String(form.get("username")), String(form.get("password")));
+            queryClient.setQueryData(["me"], identity);
+          } catch (err) {
+            setLoginError(err instanceof Error ? err.message : "Sign-in failed.");
+          } finally {
+            setPending(false);
+          }
+        }}>
+          <Field label="Username"><TextInput name="username" autoComplete="username" required /></Field>
+          <Field label="Password"><TextInput name="password" type="password" autoComplete="current-password" required /></Field>
+          {loginError && <p role="alert" className="text-[13px] text-bad">{loginError}</p>}
+          <Button type="submit" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</Button>
+        </form>
+        <details className="mt-5 border-t border-line pt-4">
+          <summary className="cursor-pointer text-[14px]">Sign in with a wallet</summary>
         <p className="mt-4 text-[14px] leading-5 text-ink-soft">
           Sign in with the wallet that holds an allowlisted lab address. The signature is a login, not a transaction, and costs no gas.
         </p>
@@ -140,9 +169,14 @@ export function SignIn() {
             <Button onClick={() => void prepare().catch((err: Error) => setError(err.message))}>Sign in</Button>
           )}
           {error ? <p className="text-[13px] leading-[18px] text-bad">{error}</p> : null}
-          <a className="text-[13px] text-info" href="/faucet">Need test funds first? Open the faucet (no sign-in).</a>
+        </div>
+        </details>
+        <div className="mt-4">
+          <a className="text-[13px] text-info" href="/faucet">Open faucet</a>
+          <a className="ml-5 inline-flex items-center gap-1 text-info" target="_blank" rel="noopener noreferrer" href="http://localhost:18081/#/swap">PancakeSwap <ArrowUpRight size={15}/></a>
         </div>
       </section>
+      </div>
     </div>
   );
 }

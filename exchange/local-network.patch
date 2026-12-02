@@ -1,0 +1,555 @@
+diff --git i/public/index.html w/public/index.html
+index f9e2c2a..3a24d02 100644
+--- i/public/index.html
++++ w/public/index.html
+@@ -2,19 +2,7 @@
+ <html lang="en">
+   <head>
+     <meta charset="utf-8" />
+-    <!-- GTAG -->
+-    <script>
+-      ;(function(w, d, s, l, i) {
+-        w[l] = w[l] || []
+-        w[l].push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' })
+-        var f = d.getElementsByTagName(s)[0],
+-          j = d.createElement(s),
+-          dl = l != 'dataLayer' ? '&l=' + l : ''
+-        j.async = true
+-        j.src = 'https://www.googletagmanager.com/gtm.js?id=' + i + dl
+-        f.parentNode.insertBefore(j, f)
+-      })(window, document, 'script', 'dataLayer', '%REACT_APP_GTAG%')
+-    </script>
++    <script src="%PUBLIC_URL%/lab.js"></script>
+     <!-- Links -->
+     <link rel="preconnect" href="https://fonts.gstatic.com" />
+     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&display=swap" rel="stylesheet" />
+@@ -38,15 +26,7 @@
+     <meta name="twitter:title" content="🥞 PancakeSwap - A next evolution DeFi exchange on Binance Smart Chan (BSC)" />
+   </head>
+   <body>
+-    <!-- GTAG (noscript) -->
+-    <noscript>
+-      <iframe
+-        src="https://www.googletagmanager.com/ns.html?id=%REACT_APP_GTAG%"
+-        height="0"
+-        width="0"
+-        style="display: none; visibility: hidden"
+-      ></iframe>
+-    </noscript>
++    
+     <noscript>You need to enable JavaScript to run this app.</noscript>
+     <audio id="bgMusic">
+       <source src="swap.mp3" type="audio/mp3" />
+diff --git i/src/components/CardNav/index.tsx w/src/components/CardNav/index.tsx
+index e4978aa..46b7ea3 100644
+--- i/src/components/CardNav/index.tsx
++++ w/src/components/CardNav/index.tsx
+@@ -19,15 +19,6 @@ function Nav({ activeIndex = 0 }: { activeIndex?: number }) {
+         <ButtonMenuItem id="pool-nav-link" to="/pool" as={Link}>
+           {TranslateString(262, 'Liquidity')}
+         </ButtonMenuItem>
+-        <ButtonMenuItem
+-          id="pool-nav-link"
+-          as="a"
+-          href="https://www.binance.org/en/bridge?utm_source=PancakeSwap"
+-          target="_blank"
+-          rel="noreferrer noopener"
+-        >
+-          Bridge
+-        </ButtonMenuItem>
+       </ButtonMenu>
+     </StyledNav>
+   )
+diff --git i/src/components/Menu/config.ts w/src/components/Menu/config.ts
+index 14e9077..6a9eecd 100644
+--- i/src/components/Menu/config.ts
++++ w/src/components/Menu/config.ts
+@@ -1,147 +1,10 @@
+ import { MenuEntry } from '@pancakeswap-libs/uikit'
+ 
+ const config: MenuEntry[] = [
+-  {
+-    label: 'Home',
+-    icon: 'HomeIcon',
+-    href: 'https://pancakeswap.finance/',
+-  },
+-  {
+-    label: 'Trade',
+-    icon: 'TradeIcon',
+-    initialOpenState: true,
+-    status: {
+-      text: 'MIGRATE',
+-      color: 'warning',
+-    },
+-    items: [
+-      {
+-        label: 'LP Migration',
+-        href: '/migrate',
+-      },
+-      {
+-        label: 'Exchange',
+-        href: 'https://exchange.pancakeswap.finance/#/swap',
+-      },
+-      {
+-        label: 'Liquidity',
+-        href: 'https://exchange.pancakeswap.finance/#/pool',
+-      },
+-      {
+-        label: 'V1 Liquidity (Old)',
+-        href: '/pool',
+-      },
+-    ],
+-  },
+-  {
+-    label: 'Farms',
+-    icon: 'FarmIcon',
+-    href: 'https://pancakeswap.finance/farms',
+-  },
+-  {
+-    label: 'Pools',
+-    icon: 'PoolIcon',
+-    href: 'https://pancakeswap.finance/pools',
+-  },
+-  {
+-    label: 'Prediction',
+-    icon: 'PredictionsIcon',
+-    href: 'https://pancakeswap.finance/prediction',
+-    status: {
+-      text: 'BETA',
+-      color: 'warning',
+-    },
+-  },
+-  {
+-    label: 'Lottery',
+-    icon: 'TicketIcon',
+-    href: 'https://pancakeswap.finance/lottery',
+-  },
+-  {
+-    label: 'Collectibles',
+-    icon: 'NftIcon',
+-    href: 'https://pancakeswap.finance/nft',
+-  },
+-  {
+-    label: 'Team Battle',
+-    icon: 'TeamBattleIcon',
+-    href: 'https://pancakeswap.finance/competition',
+-  },
+-  {
+-    label: 'Teams & Profile',
+-    icon: 'GroupsIcon',
+-    items: [
+-      {
+-        label: 'Leaderboard',
+-        href: 'https://pancakeswap.finance/teams',
+-      },
+-      {
+-        label: 'Task Center',
+-        href: 'https://pancakeswap.finance/profile/tasks',
+-      },
+-      {
+-        label: 'Your Profile',
+-        href: 'https://pancakeswap.finance/profile',
+-      },
+-    ],
+-  },
+-  {
+-    label: 'Info',
+-    icon: 'InfoIcon',
+-    items: [
+-      {
+-        label: 'Overview',
+-        href: 'https://pancakeswap.info',
+-      },
+-      {
+-        label: 'Tokens',
+-        href: 'https://pancakeswap.info/tokens',
+-      },
+-      {
+-        label: 'Pairs',
+-        href: 'https://pancakeswap.info/pairs',
+-      },
+-      {
+-        label: 'Accounts',
+-        href: 'https://pancakeswap.info/accounts',
+-      },
+-    ],
+-  },
+-  {
+-    label: 'IFO',
+-    icon: 'IfoIcon',
+-    href: 'https://pancakeswap.finance/ifo',
+-  },
+-  {
+-    label: 'More',
+-    icon: 'MoreIcon',
+-    items: [
+-      {
+-        label: 'Contact',
+-        href: 'https://docs.pancakeswap.finance/contact-us',
+-      },
+-      {
+-        label: 'Voting',
+-        href: 'https://voting.pancakeswap.finance',
+-      },
+-      {
+-        label: 'Github',
+-        href: 'https://github.com/pancakeswap',
+-      },
+-      {
+-        label: 'Docs',
+-        href: 'https://docs.pancakeswap.finance',
+-      },
+-      {
+-        label: 'Blog',
+-        href: 'https://pancakeswap.medium.com',
+-      },
+-      {
+-        label: 'Merch',
+-        href: 'https://pancakeswap.creator-spring.com/',
+-      },
+-    ],
+-  },
++  { label: 'Swap', icon: 'TradeIcon', href: '/swap' },
++  { label: 'Liquidity', icon: 'PoolIcon', href: '/pool' },
++  { label: 'Faucet', icon: 'HomeIcon', href: 'http://localhost:18080/faucet' },
++  { label: 'Blockscout', icon: 'InfoIcon', href: 'http://localhost:4000' },
+ ]
+ 
+ export default config
+diff --git i/src/components/Menu/index.tsx w/src/components/Menu/index.tsx
+index f6819af..c00a6a2 100644
+--- i/src/components/Menu/index.tsx
++++ w/src/components/Menu/index.tsx
+@@ -4,19 +4,15 @@ import { useWeb3React } from '@web3-react/core'
+ import { allLanguages } from 'constants/localisation/languageCodes'
+ import { LanguageContext } from 'hooks/LanguageContext'
+ import useTheme from 'hooks/useTheme'
+-import useGetPriceData from 'hooks/useGetPriceData'
+ import useGetLocalProfile from 'hooks/useGetLocalProfile'
+ import useAuth from 'hooks/useAuth'
+ import links from './config'
+-import { CAKE } from '../../constants'
+ 
+ const Menu: React.FC = (props) => {
+   const { account } = useWeb3React()
+   const { login, logout } = useAuth()
+   const { selectedLanguage, setSelectedLanguage } = useContext(LanguageContext)
+   const { isDark, toggleTheme } = useTheme()
+-  const priceData = useGetPriceData()
+-  const cakePriceUsd = priceData ? Number(priceData.data[CAKE.address].price) : undefined
+   const profile = useGetLocalProfile()
+ 
+   return (
+@@ -30,7 +26,7 @@ const Menu: React.FC = (props) => {
+       currentLang={selectedLanguage?.code || ''}
+       langs={allLanguages}
+       setLang={setSelectedLanguage}
+-      cakePriceUsd={cakePriceUsd}
++
+       profile={profile}
+       {...props}
+     />
+diff --git i/src/components/swap/AdvancedSwapDetails.tsx w/src/components/swap/AdvancedSwapDetails.tsx
+index c348480..8ccdd79 100644
+--- i/src/components/swap/AdvancedSwapDetails.tsx
++++ w/src/components/swap/AdvancedSwapDetails.tsx
+@@ -62,7 +62,7 @@ function TradeSummary({ trade, allowedSlippage }: { trade: Trade; allowedSlippag
+             <QuestionHelper
+               text={TranslateString(
+                 230,
+-                'For each trade a 0.2% fee is paid. 0.17% goes to liquidity providers and 0.03% goes to the PancakeSwap treasury.'
++                'The local pool charges 0.25% per swap.'
+               )}
+             />
+           </RowFixed>
+diff --git i/src/components/swap/SwapModalFooter.tsx w/src/components/swap/SwapModalFooter.tsx
+index 83d2c20..1500fdb 100644
+--- i/src/components/swap/SwapModalFooter.tsx
++++ w/src/components/swap/SwapModalFooter.tsx
+@@ -104,7 +104,7 @@ export default function SwapModalFooter({
+             <QuestionHelper
+               text={TranslateString(
+                 999,
+-                'For each trade a 0.2% fee is paid. 0.17% goes to liquidity providers and 0.03% goes to the PancakeSwap treasury.'
++                'The local pool charges 0.25% per swap.'
+               )}
+             />
+           </RowFixed>
+diff --git i/src/connectors/index.ts w/src/connectors/index.ts
+index ea56622..717dd21 100644
+--- i/src/connectors/index.ts
++++ w/src/connectors/index.ts
+@@ -25,10 +25,10 @@ export function getNetworkLibrary(): Web3Provider {
+ }
+ 
+ export const injected = new InjectedConnector({
+-  supportedChainIds: [56, 97],
++  supportedChainIds: [NETWORK_CHAIN_ID],
+ })
+ 
+-export const bscConnector = new BscConnector({ supportedChainIds: [56] })
++export const bscConnector = new BscConnector({ supportedChainIds: [NETWORK_CHAIN_ID] })
+ 
+ // mainnet only
+ export const walletconnect = new WalletConnectConnector({
+diff --git i/src/constants/index.ts w/src/constants/index.ts
+index e2d121f..35dbef0 100644
+--- i/src/constants/index.ts
++++ w/src/constants/index.ts
+@@ -1,6 +1,6 @@
+ import { ChainId, JSBI, Percent, Token, WETH } from '@pancakeswap-libs/sdk'
+ 
+-export const ROUTER_ADDRESS = '0x05fF2B0DB69458A0750badebc4f9e13aDd608C7F'
++export const ROUTER_ADDRESS = window.bscLab.router
+ 
+ // a list of tokens by chain
+ type ChainTokenList = {
+@@ -14,7 +14,7 @@ export const CAKE = new Token(
+   'CAKE',
+   'PancakeSwap Token'
+ )
+-export const WBNB = new Token(ChainId.MAINNET, '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c', 18, 'WBNB', 'Wrapped BNB')
++export const WBNB = new Token(ChainId.MAINNET, window.bscLab.wbnb, 18, 'WBNB', 'Wrapped BNB')
+ export const DAI = new Token(ChainId.MAINNET, '0x1AF3F329e8BE154074D8769D1FFa4eE058B1DBc3', 18, 'DAI', 'Dai Stablecoin')
+ export const BUSD = new Token(ChainId.MAINNET, '0xe9e7CEA3DedcA5984780Bafc599bD69ADd087D56', 18, 'BUSD', 'Binance USD')
+ export const BTCB = new Token(ChainId.MAINNET, '0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c', 18, 'BTCB', 'Binance BTC')
+@@ -34,6 +34,8 @@ export const ETH = new Token(
+   'Binance-Peg Ethereum Token'
+ )
+ 
++export const LAB = new Token(ChainId.MAINNET, window.bscLab.lab, 18, 'LAB', 'Lab Token')
++
+ const WETH_ONLY: ChainTokenList = {
+   [ChainId.MAINNET]: [WETH[ChainId.MAINNET]],
+   [ChainId.BSCTESTNET]: [WETH[ChainId.BSCTESTNET]],
+@@ -42,7 +44,7 @@ const WETH_ONLY: ChainTokenList = {
+ // used to construct intermediary pairs for trading
+ export const BASES_TO_CHECK_TRADES_AGAINST: ChainTokenList = {
+   ...WETH_ONLY,
+-  [ChainId.MAINNET]: [...WETH_ONLY[ChainId.MAINNET], DAI, BUSD, BTCB, USDT, UST, ETH],
++  [ChainId.MAINNET]: [...WETH_ONLY[ChainId.MAINNET], LAB],
+ }
+ 
+ /**
+@@ -56,20 +58,18 @@ export const CUSTOM_BASES: { [chainId in ChainId]?: { [tokenAddress: string]: To
+ // used for display in the default list when adding liquidity
+ export const SUGGESTED_BASES: ChainTokenList = {
+   ...WETH_ONLY,
+-  [ChainId.MAINNET]: [...WETH_ONLY[ChainId.MAINNET], DAI, BUSD, USDT],
++  [ChainId.MAINNET]: [...WETH_ONLY[ChainId.MAINNET], LAB],
+ }
+ 
+ // used to construct the list of all pairs we consider by default in the frontend
+ export const BASES_TO_TRACK_LIQUIDITY_FOR: ChainTokenList = {
+   ...WETH_ONLY,
+-  [ChainId.MAINNET]: [...WETH_ONLY[ChainId.MAINNET], DAI, BUSD, BTCB, USDT],
++  [ChainId.MAINNET]: [...WETH_ONLY[ChainId.MAINNET], LAB],
+ }
+ 
+ export const PINNED_PAIRS: { readonly [chainId in ChainId]?: [Token, Token][] } = {
+   [ChainId.MAINNET]: [
+-    [CAKE, WBNB],
+-    [BUSD, USDT],
+-    [DAI, USDT],
++    [LAB, WBNB],
+   ],
+ }
+ 
+diff --git i/src/constants/multicall/index.ts w/src/constants/multicall/index.ts
+index ec78a92..43ac4e1 100644
+--- i/src/constants/multicall/index.ts
++++ w/src/constants/multicall/index.ts
+@@ -2,7 +2,7 @@ import { ChainId } from '@pancakeswap-libs/sdk'
+ import MULTICALL_ABI from './abi.json'
+ 
+ const MULTICALL_NETWORKS: { [chainId in ChainId]: string } = {
+-  [ChainId.MAINNET]: '0x1Ee38d535d541c55C9dae27B12edf090C608E6Fb', // TODO
++  [ChainId.MAINNET]: window.bscLab.multicall,
+   [ChainId.BSCTESTNET]: '0x301907b5835a2d723Fe3e9E8C5Bc5375d5c1236A'
+ }
+ 
+diff --git i/src/constants/token/local.ts w/src/constants/token/local.ts
+new file mode 100644
+index 0000000..ce26b8b
+--- /dev/null
++++ w/src/constants/token/local.ts
+@@ -0,0 +1,10 @@
++import { ChainId } from '@pancakeswap-libs/sdk'
++
++export default {
++  name: 'BSC Lab', timestamp: '2021-04-01T00:00:00Z',
++  version: { major: 1, minor: 0, patch: 0 },
++  tokens: [
++    { name: 'Wrapped BNB', symbol: 'WBNB', address: window.bscLab.wbnb, chainId: ChainId.MAINNET, decimals: 18 },
++    { name: 'Lab Token', symbol: 'LAB', address: window.bscLab.lab, chainId: ChainId.MAINNET, decimals: 18 },
++  ],
++}
+diff --git i/src/pages/App.tsx w/src/pages/App.tsx
+index a22b23b..1be690d 100644
+--- i/src/pages/App.tsx
++++ w/src/pages/App.tsx
+@@ -3,7 +3,6 @@ import { HashRouter, Route, Switch } from 'react-router-dom'
+ import styled from 'styled-components'
+ import { Credentials, StringTranslations } from '@crowdin/crowdin-api-client'
+ import { LangType } from '@pancakeswap-libs/uikit'
+-import VersionBar from 'components/VersionBar'
+ import Popups from '../components/Popups'
+ import Web3ReactManager from '../components/Web3ReactManager'
+ import { RedirectDuplicateTokenIds, RedirectOldAddLiquidityPathStructure } from './AddLiquidity/redirects'
+@@ -13,14 +12,12 @@ import Pool from './Pool'
+ import PoolFinder from './PoolFinder'
+ import RemoveLiquidity from './RemoveLiquidity'
+ import Swap from './Swap'
+-import Migration from './Migration'
+ import { RedirectPathToSwapOnly } from './Swap/redirects'
+ import { EN, allLanguages } from '../constants/localisation/languageCodes'
+ import { LanguageContext } from '../hooks/LanguageContext'
+ import { TranslationsContext } from '../hooks/TranslationsContext'
+ 
+ import Menu from '../components/Menu'
+-import useGetDocumentTitlePrice from '../hooks/useGetDocumentTitlePrice'
+ 
+ const AppWrapper = styled.div`
+   display: flex;
+@@ -89,7 +86,7 @@ export default function App() {
+   }
+ 
+   useEffect(() => {
+-    if (selectedLanguage) {
++    if (selectedLanguage && selectedLanguage.code !== EN.code) {
+       fetchTranslationsForSelectedLanguage()
+     }
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+@@ -100,7 +97,7 @@ export default function App() {
+     localStorage.setItem(CACHE_KEY, langObject.code)
+   }
+ 
+-  useGetDocumentTitlePrice()
++
+ 
+   return (
+     <Suspense fallback={null}>
+@@ -124,7 +121,6 @@ export default function App() {
+                       <Route exact strict path="/find" component={PoolFinder} />
+                       <Route exact strict path="/pool" component={Pool} />
+                       <Route exact path="/add" component={AddLiquidity} />
+-                      <Route exact path="/migrate" component={Migration} />
+                       <Route exact strict path="/remove/:currencyIdA/:currencyIdB" component={RemoveLiquidity} />
+ 
+                       {/* Redirection: These old routes are still used in the code base */}
+@@ -137,7 +133,7 @@ export default function App() {
+                   </Web3ReactManager>
+                 </BodyWrapper>
+               </Menu>
+-              <VersionBar />
++
+             </TranslationsContext.Provider>
+           </LanguageContext.Provider>
+         </AppWrapper>
+diff --git i/src/pages/RemoveLiquidity/index.tsx w/src/pages/RemoveLiquidity/index.tsx
+index 4f3de49..af15d78 100644
+--- i/src/pages/RemoveLiquidity/index.tsx
++++ w/src/pages/RemoveLiquidity/index.tsx
+@@ -124,7 +124,7 @@ export default function RemoveLiquidity({
+       { name: 'verifyingContract', type: 'address' },
+     ]
+     const domain = {
+-      name: 'Pancake LPs',
++      name: 'Uniswap V2',
+       version: '1',
+       chainId,
+       verifyingContract: pair.liquidityToken.address,
+diff --git i/src/pages/Swap/index.tsx w/src/pages/Swap/index.tsx
+index ae195df..e9dc17c 100644
+--- i/src/pages/Swap/index.tsx
++++ w/src/pages/Swap/index.tsx
+@@ -56,7 +56,7 @@ const Swap = () => {
+     purchaseType: null,
+   })
+   const urlLoadedTokens: Token[] = useMemo(
+-    () => [loadedInputCurrency, loadedOutputCurrency]?.filter((c): c is Token => c instanceof Token) ?? [],
++    () => [loadedInputCurrency, loadedOutputCurrency]?.filter((c): c is Token => c instanceof Token && ![window.bscLab.lab, window.bscLab.wbnb].includes(c.address.toLowerCase())) ?? [],
+     [loadedInputCurrency, loadedOutputCurrency]
+   )
+   const handleConfirmTokenWarning = useCallback(() => {
+diff --git i/src/react-app-env.d.ts w/src/react-app-env.d.ts
+index 89633a7..5debc4b 100644
+--- i/src/react-app-env.d.ts
++++ w/src/react-app-env.d.ts
+@@ -32,3 +32,5 @@ interface BinanceChain {
+   on?: (method: string, listener: (...args: any[]) => void) => void
+   removeListener?: (method: string, listener: (...args: any[]) => void) => void
+ }
++
++interface Window { bscLab: { router: string; factory: string; wbnb: string; lab: string; multicall: string; initCodeHash: string } }
+diff --git i/src/state/lists/reducer.ts w/src/state/lists/reducer.ts
+index dc07826..fd0fcf0 100644
+--- i/src/state/lists/reducer.ts
++++ w/src/state/lists/reducer.ts
+@@ -5,7 +5,7 @@ import { TokenList } from '@uniswap/token-lists/dist/types'
+ import { DEFAULT_LIST_OF_LISTS, DEFAULT_TOKEN_LIST_URL } from '../../constants/lists'
+ import { updateVersion } from '../global/actions'
+ import { acceptListUpdate, addList, fetchTokenList, removeList, selectList } from './actions'
+-import DEFAULT_LIST from '../../constants/token/pancakeswap.json'
++import DEFAULT_LIST from '../../constants/token/local'
+ 
+ export interface ListsState {
+   readonly byUrl: {
+diff --git i/src/state/swap/hooks.ts w/src/state/swap/hooks.ts
+index 6d34f63..ef10d2b 100644
+--- i/src/state/swap/hooks.ts
++++ w/src/state/swap/hooks.ts
+@@ -229,7 +229,7 @@ function validatedRecipient(recipient: any): string | null {
+ 
+ export function queryParametersToSwapState(parsedQs: ParsedQs): SwapState {
+   let inputCurrency = parseCurrencyFromURLParameter(parsedQs.inputCurrency)
+-  let outputCurrency = parseCurrencyFromURLParameter(parsedQs.outputCurrency)
++  let outputCurrency = parseCurrencyFromURLParameter(parsedQs.outputCurrency ?? window.bscLab.lab)
+   if (inputCurrency === outputCurrency) {
+     if (typeof parsedQs.outputCurrency === 'string') {
+       inputCurrency = ''
+diff --git i/src/utils/getTokenList.ts w/src/utils/getTokenList.ts
+index b32c4aa..84c3130 100644
+--- i/src/utils/getTokenList.ts
++++ w/src/utils/getTokenList.ts
+@@ -7,7 +7,7 @@ import uriToHttp from './uriToHttp'
+ 
+ // bakeryswap defaultTokenJson
+ import { DEFAULT_TOKEN_LIST_URL } from '../constants/lists'
+-import defaultTokenJson from '../constants/token/pancakeswap.json'
++import defaultTokenJson from '../constants/token/local'
+ 
+ const tokenListValidator = new Ajv({ allErrors: true }).compile(schema)
+ 
+diff --git i/src/utils/index.ts w/src/utils/index.ts
+index f9b1a11..bd6271c 100644
+--- i/src/utils/index.ts
++++ w/src/utils/index.ts
+@@ -17,13 +17,9 @@ export function isAddress(value: any): string | false {
+   }
+ }
+ 
+-const BSCSCAN_PREFIXES: { [chainId in ChainId]: string } = {
+-  56: '',
+-  97: 'testnet.'
+-}
+ 
+ export function getBscScanLink(chainId: ChainId, data: string, type: 'transaction' | 'token' | 'address'): string {
+-  const prefix = `https://${BSCSCAN_PREFIXES[chainId] || BSCSCAN_PREFIXES[ChainId.MAINNET]}bscscan.com`
++  const prefix = 'http://localhost:4000'
+ 
+   switch (type) {
+     case 'transaction': {
+diff --git i/src/utils/prices.ts w/src/utils/prices.ts
+index 1c6cdd3..919f216 100644
+--- i/src/utils/prices.ts
++++ w/src/utils/prices.ts
+@@ -9,7 +9,7 @@ import {
+ import { Field } from '../state/swap/actions'
+ import { basisPointsToPercent } from './index'
+ 
+-const BASE_FEE = new Percent(JSBI.BigInt(20), JSBI.BigInt(10000))
++const BASE_FEE = new Percent(JSBI.BigInt(25), JSBI.BigInt(10000))
+ const ONE_HUNDRED_PERCENT = new Percent(JSBI.BigInt(10000), JSBI.BigInt(10000))
+ const INPUT_FRACTION_AFTER_FEE = ONE_HUNDRED_PERCENT.subtract(BASE_FEE)
+ 

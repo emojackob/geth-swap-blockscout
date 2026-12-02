@@ -20,6 +20,7 @@ export function Logs() {
       <div className="flex flex-wrap items-center gap-2">
         {SERVICES.map((name) => (
           <button
+            aria-pressed={service === name}
             key={name}
             className={`h-7 rounded-[6px] px-2 text-[13px] ${service === name ? "bg-brass-subtle text-ink" : "text-ink-soft"}`}
             onClick={() => setService(name)}
@@ -30,7 +31,8 @@ export function Logs() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search"
+          aria-label="Search log lines"
+          placeholder="Filter log lines"
           className="h-8 rounded-[6px] border border-line bg-muted px-2 font-mono text-[13px]"
         />
         <button className="h-8 rounded-[6px] border border-line px-2 text-[13px]" onClick={() => setPaused((v) => !v)}>
@@ -47,7 +49,7 @@ export function Logs() {
         </button>
       </div>
       <pre className="min-h-0 flex-1 overflow-auto rounded-[6px] bg-muted p-3 font-mono text-[12.5px] leading-4 text-ink">
-        {logs.data?.present ? logs.data.lines || "Log file is empty." : `No ${service} log file yet. docker compose logs ${service}`}
+        {logs.isPending ? "Loading log lines…" : logs.isError ? "Could not load log lines." : logs.data?.present ? logs.data.lines || "Log file is empty." : `No ${service} log file yet. docker compose logs ${service}`}
       </pre>
     </div>
   );

@@ -1,6 +1,6 @@
 # BSC Lab
 
-一条命令在本机拉起一条 **BNB Smart Chain 兼容的单节点测试链**，并带上 PancakeSwap V2、Blockscout、免登录水龙头，以及用钱包签名登录的管理台。
+一条命令在本机拉起一条 **BNB Smart Chain 兼容的单节点测试链**，部署 PancakeSwap V2、V3 和 Infinity 核心合约，并提供 Blockscout、免登录水龙头，以及支持账号密码或钱包签名登录的管理台。
 
 ```bash
 ./up.sh
@@ -17,6 +17,8 @@
 | Chain ID | **56056** |
 | 原生币 | BNB |
 | Blockscout | http://localhost:4000 （后端直连 http://localhost:4001） |
+| PancakeSwap 本地 V2 交易页 | http://localhost:18081/#/swap |
+| PancakeSwap 完整 Web 应用（上游网络） | http://localhost:18082 |
 | 管理台 | http://localhost:18080 |
 | 水龙头（无需登录） | http://localhost:18080/faucet |
 | 水龙头 API | `POST http://localhost:18080/api/faucet` |
@@ -48,7 +50,7 @@ MetaMask 按 chain id 识别网络。本地节点如果广播 56，会和官方 
 
 这些私钥是公开的测试钥。Anvil / Hardhat 账户，以及 BSC 创世仓库里注明 “only use in dev” 的验证人钥。**不要**把它们用于任何公共网络。
 
-每个账户在创世时有 1,000,000,000 BNB。
+水龙头账户的创世余额为 9,999,999,999,999 BNB，其余四个测试账户各有 1,000,000,000 BNB。
 
 | 名称 | 地址 | 私钥 | 权限 |
 | --- | --- | --- | --- |
@@ -85,11 +87,15 @@ curl -s http://localhost:18080/api/faucet \
 
 合约来自 Uniswap V2 core（GPL-3.0，改名为 Pancake）和 `pancakeswap/pancake-swap-periphery` `d769a6d`，手续费常量改成当前 V2 的 9975/10000，并用本次编译的 pair creation code 填上 init code hash。产物在 `deploy/artifacts/pancake-v2.json`。
 
-没有自动部署 V3。官方 `pancake-v3-contracts` 是一套 Hardhat monorepo，放进第一次启动里很容易把整栈拖垮。V2 工厂、路由、WBNB 和默认池已经足够做本地兑换。
+本地经典 Exchange 界面接入 V2 工厂、路由和默认池。
 
 ## 管理台登录
 
-只保护管理台和管理 API。水龙头不走这套登录。
+打开 http://localhost:18080 ，默认用户名为 `admin`，密码为 `123456`。账号登录无需连接钱包；发起兑换时仍需钱包签名。水龙头可直接访问。
+
+账号登录使用 `POST /api/auth/login`，JSON 字段为 `username` 和 `password`。可以在启动前设置环境变量 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD` 覆盖本地默认值。两种登录方式共用会话和退出接口。
+
+选择钱包登录时：
 
 1. `POST /api/auth/siwe-message`，body 只有地址和 chain id。服务端自己构造 EIP-4361 消息（domain、URI、chain id、nonce、issued-at、10 分钟过期、30 秒 not-before）。
 2. 钱包对**原文**做 `personal_sign`。连接钱包不会自动要签名。
@@ -99,7 +105,7 @@ curl -s http://localhost:18080/api/faucet \
 
 变更类的 `/api/auth/*` 和管理接口要求 `Origin` 或 `Referer` 等于 `http://localhost:18080`（监听端口若改成别的，domain 跟着端口走）。用 curl 调登录接口时加上 `-H 'Origin: http://localhost:18080'`。
 
-管理服务只读一个环境变量：`LISTEN`，默认 `0.0.0.0:18080`。不需要 `.env`。`./up.sh` 直接 `docker compose up`。本地跑同样的检查用 `./ci.sh`，它不会接到 GitHub。
+管理服务的监听地址由 `LISTEN` 指定，默认 `0.0.0.0:18080`。不需要 `.env`。`./up.sh` 启用 Compose 的 upstream profile，首次构建会下载完整 Web 工作区的依赖。本地跑同样的检查用 `./ci.sh`，它不会接到 GitHub。
 
 ## 持久化
 
@@ -109,7 +115,7 @@ curl -s http://localhost:18080/api/faucet \
 | Blockscout Postgres | volume `blockscout-db` | 保留 |
 | 部署地址、水龙头记录、允许名单、session 密钥 | volume `lab-data` | 保留 |
 | 容器日志副本 | volume `lab-logs` | 保留 |
-| 登录 session | API 进程内存 | 重启管理台后要重新签名 |
+| 登录 session | API 进程内存 | 重启管理台后要重新登录 |
 
 `./down.sh` 不删 volume。`./down.sh -v` 会清空上面这些数据，下次启动会重新创世并重新部署合约。
 
@@ -132,16 +138,62 @@ curl -s http://localhost:18080/api/faucet \
 
 ## English
 
-`./up.sh` starts one local stack: official BSC client `ghcr.io/bnb-chain/bsc:1.8.2` as a single Parlia validator, chain id **56056**, PancakeSwap V2, Blockscout at http://localhost:4000, an unauthenticated faucet, and a signature-login admin console at http://localhost:18080.
+`./up.sh` starts one local stack: official BSC client `ghcr.io/bnb-chain/bsc:1.8.2` as a single Parlia validator, chain id **56056**, PancakeSwap V2, V3, and Infinity core, Blockscout at http://localhost:4000, an unauthenticated faucet, and an admin console supporting passwords and wallet signatures at http://localhost:18080.
 
 Chain id 56 is intentionally not used. MetaMask keys networks by chain id, so a local node advertising 56 collides with BNB Smart Chain mainnet. No dependency here requires 56. Use the documented test keys only.
 
 Upstream go-ethereum is not used: it has neither Parlia nor the BSC precompiles and hardforks. BSC removed `--dev` in v1.5.2, so this lab runs the smallest setup the current client can seal with: one validator from the official dev genesis. Pasteur is active at genesis. Jenner stays in the v1.8.2 binary but is not scheduled, because the official dev system contracts have no payment-lane config and enabling Jenner stops block production at block 9.
 
-The faucet is `POST /api/faucet` with no login. Admin routes use server-built EIP-4361 SIWE (`signinwithethereum` 0.8) and an HttpOnly SameSite=Strict session cookie. The allowlist and faucet limits live in `settings.json` on the lab data volume and are edited from Settings. A valid signature from an address that is not on the list is 403.
+The faucet is `POST /api/faucet` with no login. Sign in with the local account (default `admin` / `123456`) or server-built EIP-4361 SIWE (`signinwithethereum` 0.8) and an HttpOnly SameSite=Strict session cookie. The allowlist and faucet limits live in `settings.json` on the lab data volume and are edited from Settings. A valid signature from an address that is not on the list is 403.
 
-The admin process reads one variable, `LISTEN` (default `0.0.0.0:18080`). `./up.sh` does not create or require an env file. `./ci.sh` runs the Rust tests and the console build on your machine. There is no GitHub Actions workflow.
+The admin process accepts `LISTEN` (default `0.0.0.0:18080`) and optional `ADMIN_USERNAME` and `ADMIN_PASSWORD` overrides. `./up.sh` does not create or require an env file. `./ci.sh` runs the Rust tests and the console build on your machine. There is no GitHub Actions workflow.
 
 PancakeSwap addresses are written to `/data/deployments.json` in the `lab-data` volume and served at `GET /api/deployments`. Chain data and the Blockscout database survive `./down.sh`. Sessions do not. `./down.sh -v` wipes persisted data.
 
 Inside Compose, services reach the node, Postgres, and Redis through `host.docker.internal` and the published ports. This client's RPC socket is IPv4-only on the container address, and some Linux bridge setups drop container-to-container packets. The URLs you use on the host stay `localhost`.
+
+## PancakeSwap 交易前端
+
+`./up.sh` 同时启动独立的 `pancakeswap` 服务。打开 http://localhost:18081/#/swap ，在浏览器钱包中选择 BSC Lab（链 ID `56056`，RPC `http://localhost:8545`），即可使用 BNB 与 LAB 报价和兑换。流动性页面位于 `/#/pool`。管理台和免登录水龙头仍在端口 18080。
+
+交易页打开代币选择器时会从同源 `/api/tokens` 加载 Blockscout 已索引且已取得 decimals 的 ERC-20（含 LP 代币），选择器打开期间每 15 秒更新一次。每行显示合约地址后六位，以及按浏览器时区显示的部署时间。时间取自归档 Geth 中该地址首次出现合约代码的区块。新代币完成索引后无需重建前端；能否兑换取决于池中是否有可用流动性。
+
+前端使用 PancakeSwap 经典 Exchange 项目 `pancake-swap-interface-v1` 的源码，通过保留历史提交的 fork 下载，固定版本并校验归档 SHA-256。构建配置在 `exchange/`。上游的 Swap、钱包连接、交易确认与流动性界面直接参与构建。本地补丁配置网络、代币列表、合约地址、交易费率和浏览器链接。[固定源码版本](https://github.com/baby636/pancake-swap-interface-v1/tree/47ad7b46b7fe2aa75516d32041c1a661e2706bfd)
+
+前端启动时读取部署卷里的 Router、Factory、WBNB、LAB、Pair 初始化代码哈希和 Multicall3。部署服务会检查已有地址并补齐缺少的合约。这里交易的是 V2 池，经典界面支持恒定乘积池的兑换和流动性操作。
+
+### 完整 Web 应用
+
+`pancakeswap-web` 使用包含 `apps/web` 和工作区 SDK 的完整 monorepo（2026-04-17 快照），由 `./up.sh` 一起启动，与经典本地交易页分别监听端口。要单独构建这个服务，可以使用下面的命令。构建固定源码提交与 SHA-256，并使用仓库指定的 pnpm 版本和锁文件。[源码快照](https://github.com/orbs-network/pancake-frontend/tree/380e0d9a8421d2bf139c2997415bf91dba0318c2)
+
+```bash
+./up.sh pancakeswap-web
+```
+
+嵌入式钱包和社交登录依赖 Privy、Firebase 的公开客户端配置。Compose 构建时可通过环境传入 `NEXT_PUBLIC_PRIVY_APP_ID`、`NEXT_PUBLIC_PRIVY_CLIENT_ID`、`NEXT_PUBLIC_FIREBASE_API_KEY`、`NEXT_PUBLIC_FIREBASE_APP_ID`。未传入时，本地构建读取上游开发环境公开的客户端标识。登录回调与域名授权仍由相应的外部服务控制。
+
+完整站点入口为 http://localhost:18082 。它沿用上游的网络、索引、报价及外部服务配置，钱包选择的网络决定交易发往哪条链。56056 的本地 V2 交易入口为 http://localhost:18081 。官网已启用 pancake.xyz 和新的 Pancake 品牌。此快照早于改版，尚未验证与当前线上发布一致。[官方改版公告](https://blog.pancakeswap.finance/articles/pancake)
+
+### 本地 V3 合约
+
+部署脚本可在已有 V2 链上补部署 V3 PoolDeployer、Factory、SwapRouter、QuoterV2、NFT 仓位描述器和 PositionManager，并以 10 WBNB、10,000 LAB 为目标为 0.25% 费率池注入全区间流动性。地址保存在部署清单的 `contracts` 和 `v3` 字段。管理台的 Swap & Pools 页面可查看 V3 池地址。
+
+合约产物使用 solc 0.7.6 构建。重建时在 `deploy/` 运行 `npm ci`，然后执行 `node build_v3.cjs /path/to/pancake-v3-contracts`。脚本核对官方 Pool 初始化字节码哈希。NFT 元数据渲染器使用较低的优化器 runs，以适配 EVM 部署大小限制。[合约源码](https://github.com/pancakeswap/pancake-v3-contracts/tree/986847948755cba528324d41be19480731c36c2a)
+
+### PancakeSwap Infinity 核心
+
+部署服务从 PancakeSwap Infinity Core 的固定提交构建产物，部署 Vault、CLPoolManager 和 BinPoolManager，向 Vault 注册两种管理器，并分别初始化一个无 Hooks 的 LAB/WBNB 池。池 ID、PoolKey 和初始化交易保存在 `deployments.json` 的 `infinity` 字段。管理台的流动性页面可查看两组池记录。Infinity 池初始流动性为零；本地种子流动性位于 V2 和 V3 池。Infinity 的仓位管理器、Universal Router、报价服务与索引服务尚未接入。[官方核心源码](https://github.com/pancakeswap/infinity-core/tree/3c5ef1be1f71442d8bc60cc6fd11f9c677b714df)
+
+重建核心产物需要该提交及其 solmate、openzeppelin-contracts 子模块，并使用 solc 0.8.26。执行 `python3 deploy/build_infinity.py /path/to/infinity-core --solc /path/to/solc-0.8.26` 即可。
+
+### 日志容量
+
+| 日志 | 单文件大小 | 保留数量 |
+| --- | ---: | ---: |
+| 所有容器的标准输出和错误输出（Docker `local` 驱动） | 10 MiB | 每个容器 3 份，含当前文件 |
+| Geth 的 `/logs/geth.log` | 16 MiB | 当前文件 + 2 个归档 |
+| 管理 API、部署服务的 `/logs/api.log` 和 `/logs/deploy.log` | 8 MiB | 每种当前文件 + 2 个归档 |
+| Blockscout 的 `/app/logs/prod`（含 indexer 子目录） | 8 MiB | 每个日志通道当前文件 + 2 个归档 |
+| 水龙头和部署活动的 `/data/activity.jsonl` | 1 MiB | 当前文件 + 2 个归档 |
+
+达到阈值后会自动轮转并淘汰最旧归档。升级时 Geth 会先从旧超大日志末尾保留最多 16 MiB 的完整行。管理台日志页查看当前文件。Blockscout 内部日志存放在项目卷 `blockscout-logs`，用 `docker compose logs` 可以查看容器输出。这些阈值只作用于日志文件。

@@ -1,7 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { installInfinity } from "./deploy-infinity.mjs";
+import { installV3 } from "./deploy-v3.mjs";
 import { createPublicClient, createWalletClient, http, parseEther, parseGwei } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { defineChain } from "viem";
-import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 
 const chainId = 56056;
@@ -28,9 +32,14 @@ async function pickRpc() {
   return "http://127.0.0.1:8545";
 }
 
-const rpcUrl = await pickRpc();
+const rpcUrl = process.env.LAB_DEPLOY_RPC || await pickRpc();
 
 const artifacts = JSON.parse(readFileSync(artifactPath, "utf8"));
+// Use the same Multicall3 creation bytecode shipped with the lockfile-pinned viem.
+const { multicall3Bytecode } = await import(new URL('../constants/contracts.js', import.meta.resolve('viem/actions')));
+artifacts.contracts.Multicall3 = { abi: [], bytecode: multicall3Bytecode };
+Object.assign(artifacts.contracts, JSON.parse(readFileSync(new URL("./artifacts/pancake-v3.json", import.meta.url), "utf8")));
+Object.assign(artifacts.contracts, JSON.parse(readFileSync(new URL("./artifacts/pancake-infinity.json", import.meta.url), "utf8")));
 const account = privateKeyToAccount(pk.startsWith("0x") ? pk : `0x${pk}`);
 const chain = defineChain({
   id: chainId,
@@ -38,7 +47,7 @@ const chain = defineChain({
   nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
   rpcUrls: { default: { http: [rpcUrl] } },
 });
-const publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
+const publicClient = createPublicClient({ chain, transport: http(rpcUrl), pollingInterval: 500 });
 const wallet = createWalletClient({ account, chain, transport: http(rpcUrl) });
 
 function abiOf(name) {
@@ -77,15 +86,47 @@ async function feeFields() {
   return { gasPrice: parseGwei("1") };
 }
 
+// A retained transaction index can return an old receipt for an identical
+// signed transaction after genesis is replayed. Wait for canonical inclusion.
+async function confirmedReceipt(hash, scanFrom) {
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
+    let receipt = await publicClient.request({ method: "eth_getTransactionReceipt", params: [hash] });
+    if (receipt) {
+      const block = await publicClient.request({ method: "eth_getBlockByNumber", params: [receipt.blockNumber, false] });
+      const head = await publicClient.getBlockNumber({ cacheTime: 0 });
+      if (block?.hash !== receipt.blockHash || !block.transactions.includes(hash)) {
+        // An indexed receipt can still refer to a fork. Read the receipts for
+        // the canonical block containing our submitted transaction instead.
+        receipt = null;
+        while (scanFrom < head) {
+          const candidate = await publicClient.getBlock({ blockNumber: scanFrom++ });
+          if (!candidate.transactions.includes(hash)) continue;
+          const receipts = await publicClient.request({ method: "eth_getBlockReceipts", params: [candidate.hash] });
+          receipt = receipts.find(item => item.transactionHash === hash && item.blockHash === candidate.hash);
+          break;
+        }
+      }
+      if (receipt && head > BigInt(receipt.blockNumber)) {
+        if (receipt.status !== "0x1") throw new Error(`Transaction failed: ${hash} (gas used ${BigInt(receipt.gasUsed)})`);
+        return receipt;
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error(`Timed out waiting for canonical confirmation of ${hash}`);
+}
+
 async function deploy(name, args = []) {
+  const startBlock = await publicClient.getBlockNumber({ cacheTime: 0 });
   const hash = await wallet.deployContract({
     abi: abiOf(name),
     bytecode: bytecodeOf(name),
     args,
     ...(await feeFields()),
   });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success" || !receipt.contractAddress) {
+  const receipt = await confirmedReceipt(hash, startBlock);
+  if (!receipt.contractAddress) {
     throw new Error(`${name} deployment failed: ${hash}`);
   }
   console.log(`${name} ${receipt.contractAddress} ${hash}`);
@@ -93,34 +134,28 @@ async function deploy(name, args = []) {
 }
 
 async function write(address, abi, functionName, args, value) {
+  // These are known lab bootstrap calls. A new BSC chain can estimate only
+  // intrinsic gas for a just-created contract. Unused gas is returned.
+  const startBlock = await publicClient.getBlockNumber({ cacheTime: 0 });
   const hash = await wallet.writeContract({
     address,
     abi,
     functionName,
     args,
+    gas: 8_000_000n,
     value,
     ...(await feeFields()),
   });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") {
-    throw new Error(`${functionName} failed: ${hash}`);
-  }
+  await confirmedReceipt(hash, startBlock);
   return hash;
 }
 
 function record(kind, hash, detail) {
   try {
-    mkdirSync(dirname(activityPath), { recursive: true });
-    appendFileSync(
-      activityPath,
-      JSON.stringify({
-        at: new Date().toISOString(),
-        kind,
-        hash,
-        detail,
-        status: "success",
-      }) + "\n",
-    );
+    const item = { at: new Date().toISOString(), kind, hash, detail, status: "success" };
+    execFileSync("python3", [
+      fileURLToPath(new URL("./rotate_log.py", import.meta.url)), "activity", activityPath, JSON.stringify(item),
+    ]);
   } catch (err) {
     console.warn("activity log skipped", err.message);
   }
@@ -133,7 +168,7 @@ async function alreadyDeployed() {
     if (prev.chainId !== chainId || !prev.contracts?.PancakeRouter?.address) return null;
     const code = await publicClient.getBytecode({ address: prev.contracts.PancakeRouter.address });
     if (code && code !== "0x") {
-      console.log("router already deployed, leaving", outPath);
+      console.log("router already deployed, resuming from", outPath);
       return prev;
     }
   } catch (err) {
@@ -144,12 +179,62 @@ async function alreadyDeployed() {
 
 await waitForChain();
 const existing = await alreadyDeployed();
-if (existing) process.exit(0);
+function saveDeployment(doc) {
+  mkdirSync(dirname(outPath), { recursive: true });
+  writeFileSync(outPath + ".tmp", JSON.stringify(doc, null, 2));
+  renameSync(outPath + ".tmp", outPath);
+}
 
-const wbnb = await deploy("WBNB");
-const lab = await deploy("LabToken");
-const factory = await deploy("PancakeFactory", [account.address]);
-const router = await deploy("PancakeRouter", [factory.address, wbnb.address]);
+async function ensure(doc, name, args = []) {
+  const previous = doc.contracts[name];
+  if (previous && await publicClient.getBytecode({ address: previous.address })) return previous.address;
+  doc.contracts[name] = await deploy(name, args);
+  saveDeployment(doc);
+  return doc.contracts[name].address;
+}
+
+async function installProtocols(doc) {
+  const context = { client: publicClient, account: account.address, ensure, write, abiOf, save: saveDeployment };
+  await installV3(doc, context);
+  await installInfinity(doc, context);
+}
+
+const savedPool = existing?.pools?.[0];
+const poolOnChain = savedPool && await publicClient.readContract({
+  address: existing.contracts.PancakeFactory.address, abi: abiOf("PancakeFactory"),
+  functionName: "getPair", args: [savedPool.token0, savedPool.token1],
+});
+if (existing && savedPool && poolOnChain.toLowerCase() === savedPool.address.toLowerCase()) {
+  const addr = existing.contracts.Multicall3?.address;
+  if (!addr || !(await publicClient.getBytecode({ address: addr }))) {
+    existing.contracts.Multicall3 = await deploy("Multicall3");
+    saveDeployment(existing);
+  }
+  await installProtocols(existing);
+  process.exit(0);
+}
+
+// Checkpoint base contracts separately until the seeded V2 manifest is ready.
+const checkpointPath = `${dataRoot}/v2-contracts.json`;
+const baseContracts = existsSync(checkpointPath) ? JSON.parse(readFileSync(checkpointPath, "utf8")) : {};
+async function baseContract(name, args = []) {
+  const previous = baseContracts[name];
+  if (previous) {
+    const receipt = await publicClient.getTransactionReceipt({ hash: previous.tx }).catch(() => null);
+    if (receipt?.status === "success" && receipt.contractAddress?.toLowerCase() === previous.address.toLowerCase() &&
+        await publicClient.getBytecode({ address: previous.address })) return previous;
+  }
+  baseContracts[name] = await deploy(name, args);
+  mkdirSync(dataRoot, { recursive: true });
+  writeFileSync(checkpointPath + ".tmp", JSON.stringify(baseContracts));
+  renameSync(checkpointPath + ".tmp", checkpointPath);
+  return baseContracts[name];
+}
+
+const wbnb = await baseContract("WBNB");
+const lab = await baseContract("LabToken");
+const factory = await baseContract("PancakeFactory", [account.address]);
+const router = await baseContract("PancakeRouter", [factory.address, wbnb.address]);
 
 const labAmount = parseEther("1000000");
 const wbnbAmount = parseEther("1000");
@@ -198,6 +283,7 @@ const doc = {
     LabToken: lab,
     PancakeFactory: factory,
     PancakeRouter: router,
+    Multicall3: await deploy("Multicall3"),
   },
   pools: [
     {
@@ -215,8 +301,21 @@ const doc = {
   },
 };
 
-mkdirSync(dirname(outPath), { recursive: true });
-writeFileSync(outPath, JSON.stringify(doc, null, 2));
+if (existing && ["WBNB", "LabToken"].every(name =>
+  existing.contracts[name]?.address.toLowerCase() === doc.contracts[name].address.toLowerCase())) {
+  for (const [name, contract] of Object.entries(existing.contracts)) {
+    if (doc.contracts[name]) continue;
+    const receipt = await publicClient.getTransactionReceipt({ hash: contract.tx }).catch(() => null);
+    if (receipt?.status === "success" && receipt.contractAddress?.toLowerCase() === contract.address.toLowerCase() &&
+        (await publicClient.getBlock({ blockNumber: receipt.blockNumber })).hash === receipt.blockHash) {
+      doc.contracts[name] = contract;
+    }
+  }
+  if (doc.contracts.NonfungiblePositionManager) doc.v3 = existing.v3;
+  if (doc.contracts.Vault) doc.infinity = existing.infinity;
+}
+saveDeployment(doc);
 record("deploy", router.tx, "PancakeRouter");
 record("pool", liquidityTx, "LAB/WBNB");
+await installProtocols(doc);
 console.log("wrote", outPath);
