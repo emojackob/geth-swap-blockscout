@@ -8,7 +8,7 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-./compose.sh up -d --build "$@" || {
+./compose.sh up -d "$@" || {
   status=$?
   if [[ $(./compose.sh ps -a --format '{{.ExitCode}}' deploy) =~ ^[1-9][0-9]*$ ]]; then
     ./compose.sh logs --no-color --tail 30 deploy >&2
