@@ -55,7 +55,20 @@ export function CopyButton({ value }: { value: string }) {
       aria-label={done ? "Copied" : "Copy"}
       className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-soft hover:bg-muted hover:text-ink"
       onClick={async () => {
-        await navigator.clipboard.writeText(value);
+        try {
+          await navigator.clipboard.writeText(value);
+        } catch {
+          // LAN pages served over HTTP may not have access to the Clipboard API.
+          const field = document.createElement("textarea");
+          field.value = value;
+          field.style.position = "fixed";
+          field.style.opacity = "0";
+          document.body.append(field);
+          field.select();
+          const copied = document.execCommand("copy");
+          field.remove();
+          if (!copied) return pushToast("Select the text to copy it manually");
+        }
         setDone(true);
         window.setTimeout(() => setDone(false), 1200);
       }}

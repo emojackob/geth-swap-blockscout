@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useAccount, useConnect, useSignMessage, useSwitchChain } from "wagmi";
 import { ArrowUpRight, Boxes, Layers3 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, exchangeUrl } from "../lib/api";
 import { labChain } from "../lib/wallet";
 import { Button, CopyButton, Field, Mono, TextInput } from "../components/ui";
 
@@ -173,7 +173,7 @@ export function SignIn() {
         </details>
         <div className="mt-4">
           <a className="text-[13px] text-info" href="/faucet">Open faucet</a>
-          <a className="ml-5 inline-flex items-center gap-1 text-info" target="_blank" rel="noopener noreferrer" href="http://localhost:18081/#/swap">PancakeSwap <ArrowUpRight size={15}/></a>
+          <a className="ml-5 inline-flex items-center gap-1 text-info" target="_blank" rel="noopener noreferrer" href={exchangeUrl}>PancakeSwap <ArrowUpRight size={15}/></a>
         </div>
       </section>
       </div>

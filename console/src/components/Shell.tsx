@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Droplets,
   FileText,
+  HardDrive,
   LayoutDashboard,
   SlidersHorizontal,
   Menu,
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useAccount, useDisconnect } from "wagmi";
-import { api } from "../lib/api";
+import { api, exchangeUrl } from "../lib/api";
 import { short } from "../lib/format";
 import { CopyButton, Mono } from "./ui";
 
@@ -27,6 +28,7 @@ const NAV = [
   { to: "/swap", label: "Swap & Pools", icon: Repeat2 },
   { to: "/contracts", label: "Node & Contracts", icon: Blocks },
   { to: "/logs", label: "Logs", icon: FileText },
+  { to: "/storage", label: "Storage", icon: HardDrive },
   { to: "/settings", label: "Settings", icon: SlidersHorizontal },
 ] as const;
 
@@ -137,7 +139,7 @@ function SidebarBody({
             </Link>
           );
         })}
-        <a className="exchange-link" target="_blank" rel="noopener noreferrer" href="http://localhost:18081/#/swap" title="Open PancakeSwap" aria-label="Open PancakeSwap"><ExternalLink size={16}/>{!collapsed && "PancakeSwap"}</a>
+        <a className="exchange-link" target="_blank" rel="noopener noreferrer" href={exchangeUrl} title="Open PancakeSwap" aria-label="Open PancakeSwap"><ExternalLink size={16}/>{!collapsed && "PancakeSwap"}</a>
         {config.data && <a className="exchange-link" target="_blank" rel="noopener noreferrer" href={config.data.blockscoutUrl} title="Open Blockscout" aria-label="Open Blockscout"><Blocks size={16}/>{!collapsed && "Blockscout"}</a>}
       </nav>
       <div title={identityLabel ?? undefined} className="truncate mt-auto border-t border-line px-3 py-3 text-[12px] leading-4 text-ink-faint">

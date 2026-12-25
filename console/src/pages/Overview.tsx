@@ -4,7 +4,7 @@ import { Activity as ActivityIcon, ArrowUpRight, Coins, Database, Droplets, Fuel
 import type { LucideIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { RecentBlocks } from "../components/RecentBlocks";
-import { api } from "../lib/api";
+import { api, exchangeUrl } from "../lib/api";
 import { age, explorer, formatAmount, gwei, short } from "../lib/format";
 import { CopyButton, Mono, StatusPill } from "../components/ui";
 import { pushToast } from "../components/ui";
@@ -74,7 +74,7 @@ export function Overview() {
         <section className="panel p-4">
           <h2 className="section-heading">Quick actions</h2>
           <div className="quick-links">
-            <a target="_blank" rel="noopener noreferrer" href="http://localhost:18081/#/swap">Open PancakeSwap <ArrowUpRight size={16}/></a>
+            <a target="_blank" rel="noopener noreferrer" href={exchangeUrl}>Open PancakeSwap <ArrowUpRight size={16}/></a>
             <Link to="/faucet" className="text-info">Fund an address</Link>
             {config.data ? <a className="text-info" target="_blank" rel="noopener noreferrer" href={config.data.blockscoutUrl}>Open Blockscout</a> : null}
             <button

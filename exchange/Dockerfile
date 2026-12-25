@@ -7,7 +7,9 @@ RUN echo "693ed5860b821cabc52fd85f44e699cd4ed60fc4552bff1b6f271a738e5133da  /tmp
 RUN yarn install --production=false --ignore-scripts --ignore-engines --frozen-lockfile
 COPY local-network.patch configure-sdk.cjs /tmp/
 RUN git apply /tmp/local-network.patch && node /tmp/configure-sdk.cjs
-ENV REACT_APP_CHAIN_ID=56056 REACT_APP_NETWORK_URL=http://localhost:8545 GENERATE_SOURCEMAP=false DISABLE_ESLINT_PLUGIN=true
+RUN grep -q 'process.env.REACT_APP_NETWORK_URL' src/connectors/index.ts \
+ && sed -i 's|process.env.REACT_APP_NETWORK_URL|`http://${window.location.hostname}:8545`|g' src/connectors/index.ts
+ENV REACT_APP_CHAIN_ID=56056 GENERATE_SOURCEMAP=false DISABLE_ESLINT_PLUGIN=true
 COPY token-catalog.patch /tmp/
 RUN git apply /tmp/token-catalog.patch
 RUN ./node_modules/.bin/react-scripts build && cp LICENSE build/LICENSE

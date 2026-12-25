@@ -117,7 +117,11 @@ export async function apiSend<T>(path: string, body?: unknown, method = "POST"):
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+export const exchangeUrl = `http://${window.location.hostname}:18081/#/swap`;
+export type StorageMount = { service: string; host: string; target: string };
+
 export const api = {
+  storage: () => apiGet<{ mounts: StorageMount[]; hasArchive: boolean }>("/api/admin/storage"),
   config: () => apiGet<PublicConfig>("/api/config"),
   status: () => apiGet<Status>("/api/status"),
   overview: () => apiGet<Status>("/api/admin/overview"),

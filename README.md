@@ -20,11 +20,14 @@
 | PancakeSwap 本地 V2 交易页 | http://localhost:18081/#/swap |
 | PancakeSwap 完整 Web 应用（上游网络） | http://localhost:18082 |
 | 管理台 | http://localhost:18080 |
+| 数据存储路径（登录后） | http://localhost:18080/storage |
 | 水龙头（无需登录） | http://localhost:18080/faucet |
 | 水龙头 API | `POST http://localhost:18080/api/faucet` |
 | 已部署合约 | `GET http://localhost:18080/api/deployments`，文件在 Docker volume `lab-data` 的 `/data/deployments.json` |
 
-浏览器里的钱包请使用 **http://localhost:18080** 这个源。SIWE 的 domain 是 `localhost:18080`，不要混用 `127.0.0.1`。
+所有已发布端口都监听宿主机的所有网卡。局域网设备可将上表的 `localhost` 替换为宿主机 IP，登录时请始终使用同一地址。管理台按访问 IP 生成 RPC、WebSocket、Blockscout 地址和 SIWE 域名。经典交易页也使用当前主机的 8545 端口。完整 Web 应用仍使用上游网络。
+
+仅适用于可信测试网络。节点会解锁公开测试钥，RPC 开启了 debug，数据库和 Redis 端口也已发布。请在防火墙限制来源，避免在公网暴露这些服务。
 
 容器之间的 Docker 网桥在部分 Linux 上转发不稳定，而且这版客户端把 `0.0.0.0` 绑成只监听 IPv6。所以 RPC 绑在容器自己的 IPv4 地址上，Postgres 和 Redis 也发布到宿主机，其余服务通过 `host.docker.internal` 访问已发布的端口。宿主机上的 RPC 仍然是 http://localhost:8545。
 
@@ -41,6 +44,18 @@
 - `pasteurTime` 设为 0，让主网已上线的 Pasteur 从创世生效。Jenner 留在客户端里但不激活：官方 dev 系统合约没有 payment lane 配置，打开 Jenner 会在第 9 块停出块
 
 其余 BSC 分叉（到 Mendel / Osaka）在官方 dev 创世里已经是 0。
+
+### 单验证人注册和跨天出块
+
+请用 `./up.sh` 启动整套服务。只启动 `bsc` 容器不会完成新链注册。如果本地还缓存着旧的部署镜像，先执行 `./compose.sh build deploy`。已经停块且允许丢弃全部本地数据时，可以在构建后执行 `./down.sh -v` 再执行 `./up.sh`，这也会删除管理台设置。
+
+每天 UTC 零点（北京时间 08:00），Parlia 从 StakeHub 读取候选人并更新验证人集合。开发版创世状态有出块地址，但 StakeHub 候选人列表为空。若到换日时仍为空，验证人合约会读取越界，导致出块失败。首次创世若距 UTC 零点不足两分钟，节点会等到新的一天再启动。
+
+`deploy` 在第 12 块后、部署交易所之前，使用 Hardhat 3 号账户（`0x90F7…b906`）为原出块地址注册 BscLab。注册金额按合约读取，目前包含 2,000 测试 BNB 自质押和 1 测试 BNB 锁定额。投票密钥固定且公开，仅供本地使用。重启时脚本核对唯一候选人的地址、投票密钥、操作账户和正投票权。已有正确注册会跳过质押，遇到不匹配的名单则停止部署。
+
+`bsc` 的健康检查每 5 秒检查区块高度是否增长、最新区块是否在 30 秒内，以及 StakeHub 是否只有一个有投票权且与出块地址一致的候选人。检查失败时可用 `./compose.sh logs --tail 30 deploy bsc` 查看启动和出块日志。Docker 标为 unhealthy 不会自动重置链数据。
+
+运行注册逻辑测试可用 `cd deploy && npm ci && node --test init-validator.test.mjs`。
 
 ### 不要用 chain id 56
 
@@ -103,16 +118,20 @@ curl -s http://localhost:18080/api/faucet \
 4. 成功后轮换 session id，把身份放进服务端 session。Cookie 名 `id`，HttpOnly，SameSite=Strict，Path=/，不设 Domain。空闲 12 小时过期。本地 HTTP 不设 Secure。
 5. 签名有效但不在允许名单里返回 403，不建立会话。
 
-变更类的 `/api/auth/*` 和管理接口要求 `Origin` 或 `Referer` 等于 `http://localhost:18080`（监听端口若改成别的，domain 跟着端口走）。用 curl 调登录接口时加上 `-H 'Origin: http://localhost:18080'`。
+变更类的 `/api/auth/*` 和管理接口校验当前管理台的 `Origin` 或 `Referer`。使用 curl 调登录接口时，来源要与访问地址一致，例如访问 localhost 时加上 `-H 'Origin: http://localhost:18080'`。
 
 管理服务的监听地址由 `LISTEN` 指定，默认 `0.0.0.0:18080`。不需要 `.env`。`./up.sh` 启用 Compose 的 upstream profile，首次构建会下载完整 Web 工作区的依赖。本地跑同样的检查用 `./ci.sh`，它不会接到 GitHub。
 
 ## 持久化
 
+登录管理台，选择侧栏 **Storage**。默认显示 Docker 宿主机的绝对路径，切换到 **Container** 可以查看对应服务和容器内路径。可逐行复制。文件位置由 `./up.sh` 调用 `./storage.sh` 从 Docker 当前的挂载信息生成。直接使用 Compose 重建容器后，请执行 `./storage.sh` 并刷新页面，尤其是 Redis 的匿名卷可能变化。管理台只读取路径清单，不挂载 Docker 控制套接字。
+
 | 数据 | 位置 | 说明 |
 | --- | --- | --- |
 | 链数据 | volume `bsc-data` | 保留 |
 | Blockscout Postgres | volume `blockscout-db` | 保留 |
+| Redis 缓存 | Docker 匿名卷 | 可重建 |
+| Blockscout 日志 | volume `blockscout-logs` | 保留 |
 | 部署地址、水龙头记录、允许名单、session 密钥 | volume `lab-data` | 保留 |
 | 容器日志副本 | volume `lab-logs` | 保留 |
 | 登录 session | API 进程内存 | 重启管理台后要重新登录 |
@@ -150,7 +169,7 @@ The admin process accepts `LISTEN` (default `0.0.0.0:18080`) and optional `ADMIN
 
 PancakeSwap addresses are written to `/data/deployments.json` in the `lab-data` volume and served at `GET /api/deployments`. Chain data and the Blockscout database survive `./down.sh`. Sessions do not. `./down.sh -v` wipes persisted data.
 
-Inside Compose, services reach the node, Postgres, and Redis through `host.docker.internal` and the published ports. This client's RPC socket is IPv4-only on the container address, and some Linux bridge setups drop container-to-container packets. The URLs you use on the host stay `localhost`.
+Inside Compose, services reach the node, Postgres, and Redis through `host.docker.internal` and the published ports. This client's RPC socket is IPv4-only on the container address, and some Linux bridge setups drop container-to-container packets. Use localhost or the host IP on a trusted network. The authenticated Storage page lists host and container paths.
 
 ## PancakeSwap 交易前端
 

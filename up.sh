@@ -15,6 +15,9 @@ fi
   fi
   exit "$status"
 }
+if [[ -n "$(./compose.sh ps -q api)" ]]; then
+  ./storage.sh
+fi
 echo
 echo "BSC Lab is starting."
 echo "  RPC        http://localhost:8545   chain id 56056"
@@ -23,8 +26,10 @@ echo "  Blockscout http://localhost:4000"
 echo "  Admin      http://localhost:18080"
 echo "  PancakeSwap Web  http://localhost:18082 (upstream networks)"
 echo "  Local V2 swap    http://localhost:18081/#/swap (chain 56056)"
+echo "  Storage    http://localhost:18080/storage"
 echo "  Faucet     http://localhost:18080/faucet"
 echo
+echo "For LAN access, replace localhost with this host’s IP address."
 echo "Deployed addresses: GET http://localhost:18080/api/deployments"
 echo "Allowlist and faucet limits: Admin, Settings."
 echo "Stop with ./down.sh"

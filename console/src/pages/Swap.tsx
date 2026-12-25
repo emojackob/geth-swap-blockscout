@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { formatUnits } from "viem";
-import { api } from "../lib/api";
+import { api, exchangeUrl } from "../lib/api";
 import { explorer, formatAmount, short } from "../lib/format";
 import { CopyButton, Mono } from "../components/ui";
 
@@ -68,7 +68,7 @@ export function Swap() {
           </div>
         </section>
       ))}
-      <a className="self-start rounded-lg bg-brass px-4 py-2 font-medium text-on-brass" target="_blank" rel="noopener noreferrer" href="http://localhost:18081/#/swap">Open V2 exchange ↗</a>
+      <a className="self-start rounded-lg bg-brass px-4 py-2 font-medium text-on-brass" target="_blank" rel="noopener noreferrer" href={exchangeUrl}>Open V2 exchange ↗</a>
     </div>
   );
 }

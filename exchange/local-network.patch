@@ -211,8 +211,8 @@ index 14e9077..6a9eecd 100644
 -  },
 +  { label: 'Swap', icon: 'TradeIcon', href: '/swap' },
 +  { label: 'Liquidity', icon: 'PoolIcon', href: '/pool' },
-+  { label: 'Faucet', icon: 'HomeIcon', href: 'http://localhost:18080/faucet' },
-+  { label: 'Blockscout', icon: 'InfoIcon', href: 'http://localhost:4000' },
++  { label: 'Faucet', icon: 'HomeIcon', href: `http://${window.location.hostname}:18080/faucet` },
++  { label: 'Blockscout', icon: 'InfoIcon', href: `http://${window.location.hostname}:4000` },
  ]
  
  export default config
@@ -536,7 +536,7 @@ index f9b1a11..bd6271c 100644
  
  export function getBscScanLink(chainId: ChainId, data: string, type: 'transaction' | 'token' | 'address'): string {
 -  const prefix = `https://${BSCSCAN_PREFIXES[chainId] || BSCSCAN_PREFIXES[ChainId.MAINNET]}bscscan.com`
-+  const prefix = 'http://localhost:4000'
++  const prefix = `http://${window.location.hostname}:4000`
  
    switch (type) {
      case 'transaction': {

@@ -76,12 +76,35 @@ impl Config {
         }
     }
 
+    // Only accept literal IPs on our own port in addition to the configured origin.
+    // The caller still verifies Origin/Referer and SIWE against this exact authority.
+    pub fn for_request(&self, headers: &axum::http::HeaderMap) -> Self {
+        let mut cfg = self.clone();
+        if let Some(addr) = request_address(headers, self.bind.port()) {
+            let host = match addr.ip() {
+                std::net::IpAddr::V4(ip) => ip.to_string(),
+                std::net::IpAddr::V6(ip) => format!("[{ip}]"),
+            };
+            cfg.siwe_domain = addr.to_string();
+            cfg.siwe_uri = format!("http://{addr}");
+            cfg.public_rpc_url = format!("http://{host}:8545");
+            cfg.public_ws_url = format!("ws://{host}:8546");
+            cfg.blockscout_public_url = format!("http://{host}:4000");
+        }
+        cfg
+    }
+
     pub fn session_key(&self) -> [u8; 64] {
         let digest = Sha512::digest(self.session_secret.as_bytes());
         let mut out = [0u8; 64];
         out.copy_from_slice(&digest);
         out
     }
+}
+
+fn request_address(headers: &axum::http::HeaderMap, port: u16) -> Option<SocketAddr> {
+    let addr: SocketAddr = headers.get(axum::http::header::HOST)?.to_str().ok()?.parse().ok()?;
+    (addr.port() == port && !addr.ip().is_unspecified()).then_some(addr)
 }
 
 fn listen_addr() -> SocketAddr {
@@ -206,6 +229,19 @@ async fn probe(base: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn request_address_requires_ip_and_matching_port() {
+        let mut h = axum::http::HeaderMap::new();
+        for host in ["other.test:18080", "192.168.1.2:18081", "0.0.0.0:18080"] {
+            h.insert("host", host.parse().unwrap());
+            assert_eq!(request_address(&h, 18080), None);
+        }
+        for host in ["192.168.1.2:18080", "[::1]:18080"] {
+            h.insert("host", host.parse().unwrap());
+            assert_eq!(request_address(&h, 18080).unwrap().to_string(), host);
+        }
+    }
 
     #[test]
     fn unspecified_bind_uses_localhost_origin() {

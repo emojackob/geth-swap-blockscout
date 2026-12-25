@@ -8,6 +8,7 @@ import { Logs } from "./pages/Logs";
 import { Overview } from "./pages/Overview";
 import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
+import { Storage } from "./pages/Storage";
 import { Swap } from "./pages/Swap";
 
 const rootRoute = createRootRoute({
@@ -69,6 +70,13 @@ const logsRoute = createRoute({
   component: Logs,
 });
 
+const storageRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/storage",
+  beforeLoad: requireSession,
+  component: Storage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/settings",
@@ -78,7 +86,7 @@ const settingsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   signInRoute,
-  shellRoute.addChildren([overviewRoute, faucetRoute, swapRoute, contractsRoute, logsRoute, settingsRoute]),
+  shellRoute.addChildren([overviewRoute, faucetRoute, swapRoute, contractsRoute, logsRoute, storageRoute, settingsRoute]),
 ]);
 
 export const queryClient = new QueryClient({

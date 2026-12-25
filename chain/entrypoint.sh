@@ -18,6 +18,12 @@ mkdir -p "$DATADIR" "$(dirname "$LOG")"
 touch "$LOG"
 
 if [ ! -d "$DATADIR/geth/chaindata" ]; then
+  # Leave time for deploy to register the first candidate before UTC midnight.
+  remaining=$((86400 - $(date +%s) % 86400))
+  if (( remaining <= 120 )); then
+    echo "Waiting ${remaining}s for the new UTC day before first launch"
+    sleep "$remaining"
+  fi
   echo "initialising genesis"
   "$GETH" --datadir "$DATADIR" init "$GENESIS"
 fi

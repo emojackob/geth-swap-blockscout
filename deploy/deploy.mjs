@@ -1,3 +1,4 @@
+import { ensureValidator } from "./init-validator.mjs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { installInfinity } from "./deploy-infinity.mjs";
@@ -133,11 +134,12 @@ async function deploy(name, args = []) {
   return { address: receipt.contractAddress, tx: hash };
 }
 
-async function write(address, abi, functionName, args, value) {
+async function write(address, abi, functionName, args, value, sender = account) {
   // These are known lab bootstrap calls. A new BSC chain can estimate only
   // intrinsic gas for a just-created contract. Unused gas is returned.
   const startBlock = await publicClient.getBlockNumber({ cacheTime: 0 });
   const hash = await wallet.writeContract({
+    account: sender,
     address,
     abi,
     functionName,
@@ -178,6 +180,7 @@ async function alreadyDeployed() {
 }
 
 await waitForChain();
+await ensureValidator(publicClient, write);
 const existing = await alreadyDeployed();
 function saveDeployment(doc) {
   mkdirSync(dirname(outPath), { recursive: true });

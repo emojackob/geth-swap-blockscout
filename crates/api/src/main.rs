@@ -124,6 +124,7 @@ async fn main() {
         .route("/api/admin/contracts", get(contracts))
         .route("/api/admin/accounts", get(accounts))
         .route("/api/admin/logs", get(logs))
+        .route("/api/admin/storage", get(storage))
         .route("/api/admin/settings", get(get_settings).put(put_settings))
         .route("/api/admin/admins", post(add_admin).delete(remove_admin))
         .route_layer(from_fn_with_state(state.clone(), require_admin));
@@ -171,8 +172,8 @@ async fn health() -> &'static str {
     "ok"
 }
 
-async fn public_config(State(state): State<Arc<AppState>>) -> Json<Value> {
-    let cfg = &state.cfg;
+async fn public_config(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Json<Value> {
+    let cfg = state.cfg.for_request(&headers);
     Json(json!({
         "chainId": cfg.chain_id,
         "chainName": cfg.chain_name,
@@ -226,7 +227,8 @@ async fn password_login(
     session: Session,
     Json(body): Json<models::PasswordLogin>,
 ) -> Result<Json<models::Identity>, ApiError> {
-    require_origin(&headers, &state.cfg)?;
+    let cfg = state.cfg.for_request(&headers);
+    require_origin(&headers, &cfg)?;
     if body.username.is_empty() || body.password.is_empty()
         || body.username != state.cfg.admin_username || body.password != state.cfg.admin_password
     {
@@ -247,8 +249,9 @@ async fn siwe_message(
     session: Session,
     Json(body): Json<SiweMessageRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    require_origin(&headers, &state.cfg)?;
-    let message = build_siwe_message(&state.cfg, &session, &body).await?;
+    let cfg = state.cfg.for_request(&headers);
+    require_origin(&headers, &cfg)?;
+    let message = build_siwe_message(&cfg, &session, &body).await?;
     Ok(Json(json!({ "message": message })))
 }
 
@@ -258,9 +261,10 @@ async fn verify(
     session: Session,
     Json(body): Json<VerifyRequest>,
 ) -> Result<Json<crate::models::Identity>, ApiError> {
-    require_origin(&headers, &state.cfg)?;
+    let cfg = state.cfg.for_request(&headers);
+    require_origin(&headers, &cfg)?;
     let result = verify_login(
-        &state.cfg,
+        &cfg,
         &state.settings,
         &session,
         &body.message,
@@ -279,7 +283,8 @@ async fn logout(
     headers: HeaderMap,
     session: Session,
 ) -> Result<StatusCode, ApiError> {
-    require_origin(&headers, &state.cfg)?;
+    let cfg = state.cfg.for_request(&headers);
+    require_origin(&headers, &cfg)?;
     session.flush().await.map_err(|e| ApiError::Upstream(e.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -364,9 +369,30 @@ async fn require_admin(
     req: axum::extract::Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    require_origin_if_mutating(req.method(), req.headers(), &state.cfg)?;
+    require_origin_if_mutating(req.method(), req.headers(), &state.cfg.for_request(req.headers()))?;
     let _identity = current_identity(&session).await?;
     Ok(next.run(req).await)
+}
+
+#[derive(Deserialize, serde::Serialize)]
+struct StorageMount {
+    service: String,
+    target: String,
+    host: String,
+}
+
+async fn storage(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
+    let dir = &state.cfg.data_dir;
+    let raw = tokio::fs::read_to_string(dir.join("storage.jsonl")).await
+        .map_err(|_| ApiError::Upstream("Run ./storage.sh on the Docker host to load paths.".into()))?;
+    let mounts = raw.lines().filter(|line| !line.trim().is_empty())
+        .map(serde_json::from_str::<StorageMount>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| ApiError::Upstream("Invalid mount list. Run ./storage.sh to refresh it.".into()))?;
+    Ok(Json(json!({
+        "mounts": mounts,
+        "hasArchive": dir.join("before-stakehub").is_dir(),
+    })))
 }
 
 async fn overview(State(state): State<Arc<AppState>>) -> Json<Value> {
